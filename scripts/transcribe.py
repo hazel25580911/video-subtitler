@@ -39,7 +39,7 @@ BREAK_AFTER = set("，。！？；：、,.!?;:")
 
 def check_env():
     ok = True
-    for tool in ("ffmpeg", "ffprobe"):
+    for tool in ("ffmpeg",):
         try:
             ffmpeg_bin(tool)
             print(f"[ok] {tool}")
@@ -196,11 +196,30 @@ def write_outputs(cues, srt_path: Path, txt_path: Path, min_dur=0.7):
 
 # ---------------------------------------------------------------- transcription
 
-def run_whisper(m, wav, args):
-    prompt = args.prompt if args.prompt is not None else DEFAULT_PROMPT.get(args.language)
-    segs, _ = m.transcribe(str(wav), language=args.language, beam_size=args.beam,
-                           vad_filter=True, initial_prompt=prompt, word_timestamps=True)
+def load_wav(path):
+    """16 kHz mono 16-bit WAV (as written by extract_audio) -> float32 samples.
+
+    Reading it here avoids faster-whisper's PyAV decoder, whose API changes between versions.
+    """
+    import wave
+    import numpy as np
+    with wave.open(str(path), "rb") as w:
+        if w.getsampwidth() != 2 or w.getnchannels() != 1:
+            return str(path)  # unexpected format: let faster-whisper decode it
+        data = w.readframes(w.getnframes())
+    return np.frombuffer(data, dtype=np.int16).astype(np.float32) / 32768.0
+
+
+def run_whisper(m, wav, language, prompt, beam=1):
+    if prompt is None:
+        prompt = DEFAULT_PROMPT.get(language)
+    segs, _ = m.transcribe(load_wav(wav), language=language, beam_size=beam,
+                           vad_filter=True, initial_prompt=prompt or None, word_timestamps=True)
     return segs
+
+
+class Cancelled(Exception):
+    pass
 
 
 def read_part(part: Path):
@@ -214,44 +233,63 @@ def read_part(part: Path):
     return cues
 
 
-def transcribe_one(m, item, args, convert):
-    srt, txt, part = Path(item["srt"]), Path(item["txt"]), Path(item["part"])
-    if srt.exists() and not args.overwrite:
-        print(f"[skip] {item['name']} (subtitles already exist; --overwrite to redo)", flush=True)
-        return
+def subtitle_file(m, src, srt, txt, part, wav, *, language="zh", prompt=None, max_chars=0, beam=1,
+                  convert=None, on_progress=None, should_stop=None, log=print):
+    """Transcribe one media file into srt + txt. Resumes from `part` if it exists.
+
+    on_progress(seconds_done) is called after each subtitle; should_stop() -> True raises Cancelled.
+    Returns the number of subtitles.
+    """
+    src, srt, txt, part, wav = map(Path, (src, srt, txt, part, wav))
+    convert = convert or (lambda t: t)
+    max_chars = max_chars or (18 if language in NO_SPACE else 42)
     # resume: drop the last cue (it may be incomplete) and restart from its start time
     cues = read_part(part)
-    offset = 0.0
-    if cues:
-        offset = cues.pop()["s"]
+    offset = cues.pop()["s"] if cues else 0.0
     part.parent.mkdir(parents=True, exist_ok=True)
     part.write_text("".join(json.dumps(c, ensure_ascii=False) + "\n" for c in cues), encoding="utf-8")
 
-    wav = Path(item["wav"])
     if not wav.exists():
-        extract_audio(Path(item["src"]), wav)
+        extract_audio(src, wav)
     src_wav = wav
     if offset:
         src_wav = wav.with_name(wav.stem + "_rest.wav")
         extract_audio(wav, src_wav, offset)
-        print(f"[resume] {item['name']} from {fmt_ts(offset)}", flush=True)
+        log(f"[resume] {src.name} from {fmt_ts(offset)}")
+    if on_progress:
+        on_progress(offset)
 
-    t0 = time.time()
-    joiner = "" if args.language in NO_SPACE else " "
+    joiner = "" if language in NO_SPACE else " "
     with open(part, "a", encoding="utf-8") as f:
-        for s, e, text in make_cues(run_whisper(m, src_wav, args), args.max_chars, joiner):
-            text = clean_cue(convert(text), args.language)
+        for s_, e_, text in make_cues(run_whisper(m, src_wav, language, prompt, beam), max_chars, joiner):
+            if should_stop and should_stop():
+                raise Cancelled()
+            text = clean_cue(convert(text), language)
             if not text:
                 continue
-            c = {"s": round(s + offset, 2), "e": round(e + offset, 2), "t": text}
+            c = {"s": round(s_ + offset, 2), "e": round(e_ + offset, 2), "t": text}
             cues.append(c)
             f.write(json.dumps(c, ensure_ascii=False) + "\n")
             f.flush()
+            if on_progress:
+                on_progress(c["e"])
     write_outputs(cues, srt, txt)
     part.unlink()
     if src_wav != wav and src_wav.exists():
         src_wav.unlink()
-    print(f"[done] {item['name']} -> {srt.name} ({len(cues)} subtitles, {fmt_dur(time.time() - t0)})", flush=True)
+    return len(cues)
+
+
+def transcribe_one(m, item, args, convert):
+    srt = Path(item["srt"])
+    if srt.exists() and not args.overwrite:
+        print(f"[skip] {item['name']} (subtitles already exist; --overwrite to redo)", flush=True)
+        return
+    t0 = time.time()
+    n = subtitle_file(m, item["src"], srt, item["txt"], item["part"], item["wav"],
+                      language=args.language, prompt=args.prompt, max_chars=args.max_chars,
+                      beam=args.beam, convert=convert, log=lambda x: print(x, flush=True))
+    print(f"[done] {item['name']} -> {srt.name} ({n} subtitles, {fmt_dur(time.time() - t0)})", flush=True)
 
 
 def worker(items, args, threads):
@@ -280,7 +318,7 @@ def benchmark(src: Path, seconds: int, args):
     convert = make_converter(args.traditional)
     joiner = "" if args.language in NO_SPACE else " "
     t0 = time.time()
-    for s, e, text in make_cues(run_whisper(m, clip, args), args.max_chars, joiner):
+    for s, e, text in make_cues(run_whisper(m, clip, args.language, args.prompt, args.beam), args.max_chars, joiner):
         print(f"{srt_time(s + start)} --> {srt_time(e + start)}  {clean_cue(convert(text), args.language)}")
     took = time.time() - t0
     print(f"\n[benchmark] {seconds}s of audio took {took:.0f}s -> {seconds / took:.2f}x realtime "

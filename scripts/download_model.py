@@ -48,7 +48,7 @@ def sha256(path):
     return h.hexdigest()
 
 
-def fetch(url, dest: Path, size, tries=40, stall=30):
+def fetch(url, dest: Path, size, tries=40, stall=30, on_bytes=None):
     tmp = dest.with_suffix(dest.suffix + ".partial")
     for attempt in range(1, tries + 1):
         have = tmp.stat().st_size if tmp.exists() else 0
@@ -67,7 +67,9 @@ def fetch(url, dest: Path, size, tries=40, stall=30):
                         if not chunk:
                             break
                         f.write(chunk); got += len(chunk)
-                        if size and time.time() - t0 > 2:
+                        if on_bytes:
+                            on_bytes(len(chunk))
+                        elif size and time.time() - t0 > 2:
                             print(f"\r  {dest.name}: {(have + got) / 1e6:,.0f} / {size / 1e6:,.0f} MB "
                                   f"({got / (time.time() - t0) / 1e6:.1f} MB/s)   ", end="", flush=True)
             if not size:
@@ -75,8 +77,38 @@ def fetch(url, dest: Path, size, tries=40, stall=30):
         except (urllib.error.URLError, socket.timeout, ConnectionError, TimeoutError) as e:
             print(f"\n  stalled or failed ({e}); resuming (attempt {attempt}/{tries})", flush=True)
             time.sleep(3)
-    print()
+    if not on_bytes:
+        print()
     tmp.replace(dest)
+
+
+def ensure_model(name="large-v3-turbo", on_progress=None):
+    """Download `name` if needed and return its folder. on_progress(done_bytes, total_bytes)."""
+    repo = MODEL_REPOS.get(name, name)
+    dest = model_root() / name.replace("/", "--")
+    if (dest / "model.bin").exists() and (dest / "config.json").exists() and not any(dest.glob("*.partial")):
+        return dest
+    dest.mkdir(parents=True, exist_ok=True)
+    files = repo_files(repo)
+    total = sum(f[1] or 0 for f in files)
+    done = [sum((dest / n).stat().st_size for n, sz, _ in files if (dest / n).exists() and (dest / n).stat().st_size == sz)]
+
+    def bump(n):
+        done[0] += n
+        if on_progress:
+            on_progress(done[0], total)
+    for name_, size, digest in files:
+        target = dest / name_
+        if target.exists() and (not size or target.stat().st_size == size):
+            continue
+        part = target.with_suffix(target.suffix + ".partial")
+        if part.exists():
+            bump(part.stat().st_size)
+        fetch(f"https://huggingface.co/{repo}/resolve/main/{name_}", target, size, on_bytes=bump)
+        if digest and sha256(target) != digest:
+            target.unlink()
+            raise RuntimeError(f"checksum mismatch for {name_}; try again")
+    return dest
 
 
 def main():

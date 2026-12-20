@@ -1,0 +1,377 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Video Subtitler</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #fff; --ink: #1d2430; --muted: #667085; --line: #e3e6eb;
+    --accent: #2f6fde; --accent-soft: #e8f0fd; --ok: #16794c; --ok-soft: #e5f4ec;
+    --warn: #b54708; --warn-soft: #fdf0e3; --err: #b42318; --err-soft: #fdecea;
+    --radius: 12px; --shadow: 0 1px 2px rgba(16,24,40,.06), 0 1px 3px rgba(16,24,40,.08);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#14171c; --card:#1c2027; --ink:#e7eaf0; --muted:#98a2b3; --line:#2c323c;
+      --accent:#6c9cf0; --accent-soft:#1f2b40; --ok:#4cc38a; --ok-soft:#183026; --warn:#f2a65a; --warn-soft:#33261a;
+      --err:#f97066; --err-soft:#3a1d1c; --shadow:none; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font: 15px/1.55 "Segoe UI", "Microsoft JhengHei", "PingFang TC", "Noto Sans TC", system-ui, sans-serif; }
+  .wrap { max-width: 920px; margin: 0 auto; padding: 28px 20px 60px; }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 6px; }
+  h1 { font-size: 24px; margin: 0; letter-spacing: .2px; }
+  .sub { color: var(--muted); margin: 0 0 20px; }
+  .lang-btn { border: 1px solid var(--line); background: var(--card); color: var(--ink); border-radius: 8px;
+    padding: 6px 12px; cursor: pointer; font: inherit; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
+    box-shadow: var(--shadow); padding: 20px; margin-bottom: 18px; }
+  .drop { border: 2px dashed var(--line); border-radius: var(--radius); padding: 34px 16px; text-align: center;
+    cursor: pointer; transition: .15s; }
+  .drop:hover, .drop.over { border-color: var(--accent); background: var(--accent-soft); }
+  .drop strong { display: block; font-size: 17px; margin-bottom: 4px; }
+  .drop span { color: var(--muted); }
+  .picked { margin: 12px 0 0; padding: 0; list-style: none; }
+  .picked li { display: flex; justify-content: space-between; gap: 8px; padding: 6px 10px; border-radius: 8px;
+    background: var(--bg); margin-top: 6px; font-size: 14px; }
+  .picked button { border: 0; background: none; color: var(--muted); cursor: pointer; font-size: 16px; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 18px; margin-top: 18px; }
+  .full { grid-column: 1 / -1; }
+  label.f { display: block; font-weight: 600; font-size: 14px; margin-bottom: 5px; }
+  .hint { color: var(--muted); font-size: 13px; font-weight: 400; }
+  select, input[type=text], input[type=number] { width: 100%; padding: 9px 11px; border-radius: 8px;
+    border: 1px solid var(--line); background: var(--card); color: var(--ink); font: inherit; }
+  fieldset { border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px 14px; margin: 0; }
+  legend { font-weight: 600; font-size: 14px; padding: 0 6px; }
+  .opt { display: flex; gap: 10px; align-items: flex-start; padding: 8px 0; }
+  .opt input { margin-top: 4px; width: 17px; height: 17px; accent-color: var(--accent); }
+  .opt b { display: block; font-size: 14.5px; }
+  .opt small { color: var(--muted); }
+  .burnset { display: flex; gap: 12px; margin: 2px 0 4px 27px; flex-wrap: wrap; }
+  .burnset label { font-size: 13px; color: var(--muted); }
+  .burnset select, .burnset input { width: auto; padding: 5px 8px; }
+  .row { display: flex; gap: 12px; align-items: center; justify-content: space-between; margin-top: 18px; flex-wrap: wrap; }
+  .btn { border: 0; border-radius: 9px; padding: 10px 20px; font: inherit; font-weight: 600; cursor: pointer;
+    background: var(--accent); color: #fff; }
+  .btn:disabled { opacity: .45; cursor: default; }
+  .btn.ghost { background: transparent; color: var(--accent); border: 1px solid var(--line); font-weight: 500; padding: 6px 12px; }
+  .btn.small { padding: 6px 12px; font-size: 13.5px; font-weight: 500; }
+  .status-line { color: var(--muted); font-size: 13.5px; }
+  .status-line .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--ok); margin-right: 6px; }
+  h2 { font-size: 17px; margin: 26px 0 10px; }
+  .empty { color: var(--muted); text-align: center; padding: 22px; }
+  .job { padding: 16px 18px; }
+  .job-head { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; }
+  .job-name { font-weight: 600; word-break: break-all; }
+  .badge { font-size: 12.5px; padding: 2px 9px; border-radius: 99px; white-space: nowrap; background: var(--accent-soft); color: var(--accent); }
+  .badge.done { background: var(--ok-soft); color: var(--ok); }
+  .badge.error { background: var(--err-soft); color: var(--err); }
+  .badge.cancelled { background: var(--warn-soft); color: var(--warn); }
+  .meta { color: var(--muted); font-size: 13px; margin-top: 2px; }
+  .bar { height: 8px; background: var(--bg); border-radius: 99px; overflow: hidden; margin: 10px 0 4px; }
+  .bar i { display: block; height: 100%; background: var(--accent); border-radius: 99px; transition: width .6s; }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  .actions a, .actions button { text-decoration: none; }
+  .err { color: var(--err); font-size: 13px; margin-top: 8px; white-space: pre-wrap; }
+  .addvid { margin-top: 12px; padding: 10px 12px; background: var(--bg); border-radius: 10px; display: none; }
+  .addvid.show { display: block; }
+  dialog { border: 0; border-radius: var(--radius); padding: 0; max-width: min(960px, 94vw); width: 100%; background: #000; }
+  dialog::backdrop { background: rgba(0,0,0,.7); }
+  dialog video { width: 100%; display: block; max-height: 80vh; }
+  dialog .close { position: absolute; right: 10px; top: 8px; z-index: 2; background: rgba(0,0,0,.6); color: #fff;
+    border: 0; border-radius: 8px; padding: 4px 10px; cursor: pointer; font-size: 18px; }
+  footer { color: var(--muted); font-size: 12.5px; text-align: center; margin-top: 30px; overflow-wrap: anywhere; }
+  .meta, .err, .picked li span { overflow-wrap: anywhere; }
+  @media (max-width: 640px) { .grid { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1 data-t="title"></h1>
+    <button class="lang-btn" id="langBtn"></button>
+  </header>
+  <p class="sub" data-t="subtitle"></p>
+
+  <div class="card">
+    <div class="drop" id="drop" tabindex="0">
+      <strong data-t="dropTitle"></strong>
+      <span data-t="dropHint"></span>
+      <input type="file" id="fileInput" multiple hidden accept="video/*,audio/*,.mkv,.flv,.wmv,.m4a,.opus">
+    </div>
+    <ul class="picked" id="picked"></ul>
+
+    <div class="grid">
+      <div>
+        <label class="f" for="language" data-t="language"></label>
+        <select id="language"></select>
+      </div>
+      <div>
+        <label class="f" for="model"><span data-t="model"></span></label>
+        <select id="model"></select>
+      </div>
+      <div class="full">
+        <label class="f" for="prompt"><span data-t="prompt"></span> <span class="hint" data-t="promptHint"></span></label>
+        <input type="text" id="prompt" maxlength="500">
+      </div>
+      <fieldset class="full">
+        <legend data-t="subsLegend"></legend>
+        <div class="opt"><input type="checkbox" checked disabled><div><b data-t="optSrt"></b><small data-t="optSrtHint"></small></div></div>
+        <label class="opt"><input type="checkbox" id="burn"><div><b data-t="optBurn"></b><small data-t="optBurnHint"></small></div></label>
+        <div class="burnset" id="burnset">
+          <label><span data-t="size"></span> <select id="size"><option value="20">S</option><option value="24" selected>M</option><option value="30">L</option><option value="38">XL</option></select></label>
+          <label><span data-t="position"></span> <select id="position"><option value="bottom" data-t="bottom"></option><option value="top" data-t="top"></option></select></label>
+        </div>
+        <label class="opt"><input type="checkbox" id="embed"><div><b data-t="optEmbed"></b><small data-t="optEmbedHint"></small></div></label>
+      </fieldset>
+    </div>
+
+    <div class="row">
+      <span class="status-line" id="sysline"></span>
+      <button class="btn" id="startBtn" disabled data-t="start"></button>
+    </div>
+  </div>
+
+  <h2 data-t="jobs"></h2>
+  <div id="jobs"></div>
+
+  <footer><span data-t="footer"></span> <span id="outdir"></span></footer>
+</div>
+
+<dialog id="player"><button class="close" id="closePlayer">×</button><video id="video" controls playsinline></video></dialog>
+
+<script>
+const I18N = {
+  "zh-Hant": {
+    title: "影片字幕工具", subtitle: "在這台電腦上把影片轉成字幕和逐字稿，影片不會上傳到網路。",
+    dropTitle: "把影片拖到這裡", dropHint: "或點這裡選擇檔案，可以一次選多個（影片或錄音檔）",
+    language: "影片說的語言", model: "辨識模型", prompt: "專有名詞提示", promptHint: "（選填，可提高準確度）",
+    promptPh: "例如：統計學上課內容，包含變異數分析、迴歸、效果量。",
+    subsLegend: "字幕選項", optSrt: "SRT 字幕檔與逐字稿", optSrtHint: "一定會產生。放在影片旁邊、同檔名，播放器就會自動載入。",
+    optBurn: "燒錄字幕到影片", optBurnHint: "字幕直接印在畫面上，任何地方播放都看得到，但無法關閉；需要重新轉檔，比較花時間。",
+    optEmbed: "內嵌可切換的字幕軌", optEmbedHint: "幾秒鐘完成，播放器（VLC、PotPlayer）可以開關字幕；部分網站或社群平台不會顯示。",
+    size: "字體大小", position: "位置", bottom: "下方", top: "上方",
+    start: "開始轉換", jobs: "工作清單", noJobs: "還沒有工作。把影片拖到上面開始。",
+    footer: "結果存放在", uploading: "上傳中…",
+    st_uploading: "上傳中", st_waiting: "排隊中", st_model: "準備模型", st_audio: "擷取聲音", st_transcribing: "辨識語音",
+    st_burn: "燒錄字幕", st_embed: "內嵌字幕軌", st_done: "完成", st_error: "發生錯誤", st_cancelled: "已取消",
+    left: "約剩 {t}", minutes: "{m} 分", hours: "{h} 小時 {m} 分", lessMin: "不到 1 分鐘", estimating: "估算剩餘時間中…",
+    lines: "{n} 句字幕", length: "長度 {t}",
+    dlSrt: "下載 SRT", dlTxt: "下載逐字稿", dlBurned: "下載燒錄版影片", dlSoft: "下載字幕軌版影片",
+    preview: "預覽字幕", open: "開啟資料夾", cancel: "取消", retry: "重試", remove: "移除", addVideo: "製作有字幕的影片",
+    go: "開始製作", confirmRemove: "從清單移除這個工作？（檔案會保留在資料夾中）",
+    modelDl: "下載辨識模型 {p}（約 {mb} MB，只需要一次）", modelLoad: "載入模型中…", modelErr: "模型下載失敗：{e}",
+    sys: "本機執行 · {d} · {c} 執行緒", gpu: "NVIDIA 顯示卡", cpu: "CPU",
+    m_turbo: "large-v3-turbo（推薦，速度快）", m_large: "large-v3（最準確，較慢）", m_small: "small（最快，準確度較低）",
+    notDl: "，首次使用需下載 {mb} MB",
+    l_zh: "中文（輸出繁體）", l_en: "英文", l_ja: "日文", l_ko: "韓文", l_yue: "粵語", l_fr: "法文", l_de: "德文",
+    l_es: "西班牙文", l_it: "義大利文", l_pt: "葡萄牙文", l_ru: "俄文", l_vi: "越南文", l_th: "泰文", l_id: "印尼文",
+  },
+  en: {
+    title: "Video Subtitler", subtitle: "Make subtitles and transcripts on this computer. Your videos are never uploaded.",
+    dropTitle: "Drop videos here", dropHint: "or click to choose files — several at once, video or audio",
+    language: "Spoken language", model: "Recognition model", prompt: "Key terms", promptHint: "(optional, improves accuracy)",
+    promptPh: "e.g. A statistics lecture about ANOVA, regression and effect size.",
+    subsLegend: "Subtitle options", optSrt: "SRT subtitles and transcript", optSrtHint: "Always made. Keep it next to the video with the same name and players load it automatically.",
+    optBurn: "Burn subtitles into the video", optBurnHint: "Drawn onto the picture, visible everywhere, cannot be turned off. Re-encodes the video, so it takes longer.",
+    optEmbed: "Add a switchable subtitle track", optEmbedHint: "Takes seconds. Players such as VLC can turn it on and off; some websites ignore it.",
+    size: "Font size", position: "Position", bottom: "Bottom", top: "Top",
+    start: "Start", jobs: "Jobs", noJobs: "No jobs yet. Drop a video above to start.",
+    footer: "Results are saved in", uploading: "Uploading…",
+    st_uploading: "Uploading", st_waiting: "Queued", st_model: "Preparing model", st_audio: "Extracting audio", st_transcribing: "Recognizing speech",
+    st_burn: "Burning subtitles", st_embed: "Adding subtitle track", st_done: "Done", st_error: "Error", st_cancelled: "Cancelled",
+    left: "about {t} left", minutes: "{m} min", hours: "{h} h {m} min", lessMin: "under a minute", estimating: "estimating time left…",
+    lines: "{n} subtitles", length: "length {t}",
+    dlSrt: "Download SRT", dlTxt: "Download transcript", dlBurned: "Download burned video", dlSoft: "Download video with track",
+    preview: "Preview", open: "Open folder", cancel: "Cancel", retry: "Retry", remove: "Remove", addVideo: "Make a subtitled video",
+    go: "Make it", confirmRemove: "Remove this job from the list? (Files stay in the folder.)",
+    modelDl: "Downloading the speech model {p} (about {mb} MB, only once)", modelLoad: "Loading model…", modelErr: "Model download failed: {e}",
+    sys: "Runs locally · {d} · {c} threads", gpu: "NVIDIA GPU", cpu: "CPU",
+    m_turbo: "large-v3-turbo (recommended, fast)", m_large: "large-v3 (most accurate, slower)", m_small: "small (fastest, less accurate)",
+    notDl: ", downloads {mb} MB on first use",
+    l_zh: "Chinese (Traditional output)", l_en: "English", l_ja: "Japanese", l_ko: "Korean", l_yue: "Cantonese", l_fr: "French", l_de: "German",
+    l_es: "Spanish", l_it: "Italian", l_pt: "Portuguese", l_ru: "Russian", l_vi: "Vietnamese", l_th: "Thai", l_id: "Indonesian",
+  },
+};
+const MODEL_KEY = {"large-v3-turbo": "m_turbo", "large-v3": "m_large", "small": "m_small"};
+let lang = localStorage.getItem("vs-lang") || (navigator.language.startsWith("zh") ? "zh-Hant" : "en");
+const t = (k, v = {}) => (I18N[lang][k] || k).replace(/\{(\w+)\}/g, (_, x) => v[x] ?? "");
+const $ = (s) => document.querySelector(s);
+let picked = [], state = null, uploading = false;
+
+function applyLang() {
+  document.documentElement.lang = lang === "en" ? "en" : "zh-Hant";
+  document.querySelectorAll("[data-t]").forEach((el) => (el.textContent = t(el.dataset.t)));
+  $("#prompt").placeholder = t("promptPh");
+  $("#langBtn").textContent = lang === "en" ? "中文" : "English";
+  document.title = t("title");
+  fillSelects(); render();
+}
+function fillSelects() {
+  if (!state) return;
+  const ls = $("#language"), cur = ls.value || localStorage.getItem("vs-language") || "zh";
+  ls.innerHTML = state.languages.map((l) => `<option value="${l}">${t("l_" + l)}</option>`).join("");
+  ls.value = cur;
+  const ms = $("#model"), curm = ms.value || localStorage.getItem("vs-model") || "large-v3-turbo";
+  ms.innerHTML = state.models.map((m) => `<option value="${m.name}">${t(MODEL_KEY[m.name])}${m.ready ? "" : t("notDl", {mb: m.mb.toLocaleString()})}</option>`).join("");
+  ms.value = curm;
+}
+const fmtDur = (s) => { s = Math.max(0, Math.round(s)); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60;
+  return h ? `${h}:${String(m).padStart(2, "0")}:${String(x).padStart(2, "0")}` : `${m}:${String(x).padStart(2, "0")}`; };
+const fmtLeft = (s) => s < 60 ? t("lessMin") : s < 3600 ? t("minutes", {m: Math.round(s / 60)}) : t("hours", {h: Math.floor(s / 3600), m: Math.round(s % 3600 / 60)});
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+const mb = (b) => b > 1e9 ? (b / 1e9).toFixed(1) + " GB" : (b / 1e6).toFixed(1) + " MB";
+
+// ---------- picking files
+const drop = $("#drop"), input = $("#fileInput");
+drop.onclick = () => input.click();
+drop.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") input.click(); };
+input.onchange = () => { addFiles(input.files); input.value = ""; };
+["dragenter", "dragover"].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add("over"); }));
+["dragleave", "drop"].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.remove("over"); }));
+drop.addEventListener("drop", (e) => addFiles(e.dataTransfer.files));
+function addFiles(list) { for (const f of list) picked.push(f); showPicked(); }
+function showPicked() {
+  $("#picked").innerHTML = picked.map((f, i) => `<li><span>${esc(f.name)} · ${mb(f.size)}</span><button data-i="${i}" aria-label="remove">×</button></li>`).join("");
+  $("#picked").querySelectorAll("button").forEach((b) => (b.onclick = () => { picked.splice(+b.dataset.i, 1); showPicked(); }));
+  $("#startBtn").disabled = !picked.length || uploading;
+}
+$("#burn").onchange = () => ($("#burnset").style.display = $("#burn").checked ? "flex" : "none");
+$("#burnset").style.display = "none";
+$("#langBtn").onclick = () => { lang = lang === "en" ? "zh-Hant" : "en"; localStorage.setItem("vs-lang", lang); applyLang(); };
+["language", "model"].forEach((id) => $("#" + id).addEventListener("change", (e) => localStorage.setItem("vs-" + id, e.target.value)));
+
+// ---------- start
+$("#startBtn").onclick = () => {
+  if (!picked.length) return;
+  const fd = new FormData();
+  picked.forEach((f) => fd.append("files", f));
+  fd.append("language", $("#language").value); fd.append("model", $("#model").value);
+  fd.append("prompt", $("#prompt").value); fd.append("burn", $("#burn").checked); fd.append("embed", $("#embed").checked);
+  fd.append("size", $("#size").value); fd.append("position", $("#position").value);
+  const xhr = new XMLHttpRequest();
+  uploading = true; $("#startBtn").disabled = true;
+  xhr.upload.onprogress = (e) => { if (e.lengthComputable) $("#startBtn").textContent = `${t("uploading")} ${Math.round(e.loaded / e.total * 100)}%`; };
+  xhr.onloadend = () => {
+    uploading = false; $("#startBtn").textContent = t("start");
+    if (xhr.status === 200) { picked = []; showPicked(); } else { alert(xhr.responseText || "Upload failed"); showPicked(); }
+    poll();
+  };
+  xhr.open("POST", "/api/jobs"); xhr.send(fd);
+};
+
+// ---------- jobs
+async function api(path, opts = {}) { const r = await fetch(path, opts); if (!r.ok) alert(await r.text()); poll(); }
+function jobCard(j) {
+  const stage = j.status === "running" || j.status === "queued" ? j.stage : j.status;
+  const pct = Math.round((j.progress || 0) * 100);
+  const active = j.status === "running";
+  let info = [];
+  if (j.duration) info.push(t("length", {t: fmtDur(j.duration)}));
+  if (j.count) info.push(t("lines", {n: j.count}));
+  let prog = "";
+  if (active) {
+    let tail = j.eta != null ? t("left", {t: fmtLeft(j.eta)}) : (["transcribing", "burn", "embed"].includes(j.stage) ? t("estimating") : "");
+    if (j.stage === "model" && state.model.status === "downloading") {
+      const p = state.model.total ? Math.round(state.model.done / state.model.total * 100) + "%" : "";
+      tail = t("modelDl", {p, mb: Math.round(state.model.total / 1e6).toLocaleString()});
+    } else if (j.stage === "model" && state.model.status === "loading") tail = t("modelLoad");
+    const w = j.stage === "model" && state.model.total ? Math.round(state.model.done / state.model.total * 100) : pct;
+    prog = `<div class="bar"><i style="width:${w}%"></i></div><div class="meta">${w}% · ${esc(tail)}</div>`;
+  }
+  const f = j.files || {}, base = `/api/jobs/${j.id}`;
+  const a = [];
+  if (f.srt) a.push(`<a class="btn small" href="${base}/file/srt">${t("dlSrt")}</a>`, `<a class="btn ghost" href="${base}/file/txt">${t("dlTxt")}</a>`);
+  if (f.burned) a.push(`<a class="btn ghost" href="${base}/file/burned">${t("dlBurned")} (${mb(f.burned.size)})</a>`);
+  if (f.soft) a.push(`<a class="btn ghost" href="${base}/file/soft">${t("dlSoft")}</a>`);
+  if (f.srt) a.push(`<button class="btn ghost" data-act="preview">${t("preview")}</button>`);
+  if (f.srt && !active && j.status !== "queued") a.push(`<button class="btn ghost" data-act="addvid">${t("addVideo")}</button>`);
+  if (active || j.status === "queued") a.push(`<button class="btn ghost" data-act="cancel">${t("cancel")}</button>`);
+  if (j.status === "error" || j.status === "cancelled") a.push(`<button class="btn ghost" data-act="retry">${t("retry")}</button>`);
+  a.push(`<button class="btn ghost" data-act="open">${t("open")}</button>`);
+  if (!active) a.push(`<button class="btn ghost" data-act="remove">${t("remove")}</button>`);
+  const badgeCls = ["done", "error", "cancelled"].includes(j.status) ? j.status : "";
+  return `<div class="card job" data-id="${j.id}">
+    <div class="job-head"><span class="job-name">${esc(j.name)}</span><span class="badge ${badgeCls}">${t("st_" + stage)}</span></div>
+    <div class="meta">${info.join(" · ")}</div>${prog}
+    ${j.error ? `<div class="err">${esc(j.error)}</div>` : ""}
+    <div class="actions">${a.join("")}</div>
+    <div class="addvid"><label class="opt"><input type="checkbox" class="av-burn"><div><b>${t("optBurn")}</b></div></label>
+      <div class="burnset" style="display:flex"><label>${t("size")} <select class="av-size"><option value="20">S</option><option value="24" selected>M</option><option value="30">L</option><option value="38">XL</option></select></label>
+      <label>${t("position")} <select class="av-pos"><option value="bottom">${t("bottom")}</option><option value="top">${t("top")}</option></select></label></div>
+      <label class="opt"><input type="checkbox" class="av-embed"><div><b>${t("optEmbed")}</b></div></label>
+      <button class="btn small" data-act="go">${t("go")}</button></div>
+  </div>`;
+}
+let openAdd = new Set();
+function render() {
+  if (!state) return;
+  const d = state.device === "cuda" ? t("gpu") : t("cpu");
+  $("#sysline").innerHTML = `<span class="dot"></span>${esc(t("sys", {d, c: state.cpus}))}`;
+  if (state.model.status === "error") $("#sysline").innerHTML += ` · <span style="color:var(--err)">${esc(t("modelErr", {e: state.model.error}))}</span>`;
+  $("#outdir").textContent = state.output;
+  const el = $("#jobs");
+  if (!state.jobs.length) { el.innerHTML = `<div class="card empty">${t("noJobs")}</div>`; return; }
+  // update card by card so buttons that did not change stay in place (clicks are not lost)
+  const ids = state.jobs.map((j) => j.id);
+  const existing = [...el.querySelectorAll(".job")];
+  if (existing.map((c) => c.dataset.id).join() !== ids.join()) el.innerHTML = "";
+  state.jobs.forEach((j, i) => {
+    const html = jobCard(j) + (openAdd.has(j.id) ? "1" : "0");
+    let card = el.querySelector(`.job[data-id="${j.id}"]`);
+    if (card && card.dataset.html === html) return;
+    const tmp = document.createElement("div");
+    tmp.innerHTML = jobCard(j);
+    const fresh = tmp.firstElementChild;
+    fresh.dataset.html = html;
+    if (openAdd.has(j.id)) fresh.querySelector(".addvid").classList.add("show");
+    fresh.querySelectorAll("[data-act]").forEach((b) => (b.onclick = () => act(j.id, b.dataset.act, fresh)));
+    if (card) {
+      // keep the action row if only the progress text changed
+      const oldActs = card.querySelector(".actions"), newActs = fresh.querySelector(".actions");
+      if (oldActs && oldActs.innerHTML === newActs.innerHTML) newActs.replaceWith(oldActs);
+      card.replaceWith(fresh);
+    } else el.appendChild(fresh);
+  });
+}
+function act(id, what, card) {
+  const base = `/api/jobs/${id}`;
+  if (what === "cancel") api(base + "/cancel", {method: "POST"});
+  else if (what === "retry") api(base + "/retry", {method: "POST"});
+  else if (what === "open") fetch(base + "/open", {method: "POST"});
+  else if (what === "remove") { if (confirm(t("confirmRemove"))) api(base, {method: "DELETE"}); }
+  else if (what === "addvid") { openAdd.has(id) ? openAdd.delete(id) : openAdd.add(id); render(); }
+  else if (what === "go") {
+    const fd = new FormData();
+    fd.append("burn", card.querySelector(".av-burn").checked); fd.append("embed", card.querySelector(".av-embed").checked);
+    fd.append("size", card.querySelector(".av-size").value); fd.append("position", card.querySelector(".av-pos").value);
+    openAdd.delete(id); api(base + "/video", {method: "POST", body: fd});
+  } else if (what === "preview") {
+    const v = $("#video");
+    v.innerHTML = `<track kind="subtitles" src="${base}/vtt?ts=${Date.now()}" default>`;
+    v.src = `${base}/file/source?inline=true`;
+    $("#player").showModal(); v.play().catch(() => {});
+  }
+}
+$("#closePlayer").onclick = () => { const v = $("#video"); v.pause(); v.removeAttribute("src"); v.load(); $("#player").close(); };
+
+let timer = null, lastStatus = "";
+async function poll() {
+  clearTimeout(timer);
+  try {
+    const first = !state;
+    const text = await (await fetch("/api/status")).text();
+    state = JSON.parse(text);
+    if (first) applyLang();
+    // redraw only when something changed, and never while a panel is being edited
+    else if (text !== lastStatus && !(document.activeElement && document.activeElement.closest(".addvid"))) render();
+    lastStatus = text;
+  } catch (e) { $("#sysline").textContent = "…"; }
+  const busy = state && state.jobs.some((j) => j.status === "running" || j.status === "queued");
+  timer = setTimeout(poll, busy ? 2000 : 6000);
+}
+applyLang(); poll();
+</script>
+</body>
+</html>

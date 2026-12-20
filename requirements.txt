@@ -1,3 +1,4 @@
 faster-whisper>=1.0
 opencc-python-reimplemented>=0.1.7
+imageio-ffmpeg>=0.5
 python-docx>=1.1

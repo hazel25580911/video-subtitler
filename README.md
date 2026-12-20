@@ -1,123 +1,144 @@
-# video-subtitler
+# Video Subtitler 影片字幕工具
 
-A Claude skill that makes **SRT subtitles for your videos on your own computer**, with
-Chinese in Traditional characters, and can then turn lecture recordings into **study
-notes**: what the teacher stressed, exam hints, examples that are not in the textbook.
+Make **SRT subtitles and transcripts for your videos on your own computer**, then
+optionally get a video with the subtitles burned in or as a switchable track.
+Nothing is uploaded; it runs locally with [faster-whisper](https://github.com/SYSTRAN/faster-whisper).
+Chinese comes out in Traditional characters.
 
-在**自己的電腦上**幫影片產生 **SRT 字幕檔**（中文自動轉為繁體），還可以把上課影片整理成**讀書筆記**：老師強調的重點、考試提示、課本以外的例子，也能直接加到你的 Word 講義最後面。
+在**自己的電腦上**把影片轉成 **SRT 字幕檔和逐字稿**，還可以選擇產生「字幕燒錄在畫面上」或「可切換字幕軌」的影片。影片不會上傳到任何地方，中文自動輸出繁體。
 
-- Runs locally with [faster-whisper](https://github.com/SYSTRAN/faster-whisper). Your videos are never uploaded; the only download is the speech model, once.
-- Subtitle lines are kept short and end at punctuation where possible, with word-level timing.
-- The `.srt` is saved next to the video with the same name, so VLC, PotPlayer and mpv load it automatically.
-- Resumable: stop it anytime, run the same command again, it continues.
-- Progress screen with an ETA.
+Two ways to use it:
 
-## What it produces
+| | For | How |
+|---|---|---|
+| **Web app** 網頁工具 | Anyone. Drag videos into a page. | Double-click a start file |
+| **Claude skill** Claude 技能 | [Claude Code](https://claude.com/claude-code) users. Also analyzes lectures into study notes. | Ask Claude |
 
-`lecture.srt`
+---
+
+## 1. Web app 網頁工具
+
+### 安裝與啟動（Windows）
+
+1. 安裝 **Python 3.9 以上**：到 <https://www.python.org/downloads/> 下載，安裝時**勾選「Add python.exe to PATH」**。
+2. 下載這個工具：在本頁按綠色的 **Code → Download ZIP**，解壓縮到任何資料夾。
+3. 雙擊 **`start-windows.bat`**。
+   - 第一次會自動安裝需要的套件（約 5–10 分鐘，需要網路）。
+   - 完成後瀏覽器會自動打開工具頁面。之後每次雙擊都會直接打開。
+   - 使用時請不要關掉黑色的視窗；關掉它就會結束工具。
+
+**macOS**：先安裝 Python，然後雙擊 `start-mac.command`。若出現「無法打開」，請在檔案上按右鍵 → 打開。
+**Linux**：執行 `./start-linux.sh`。
+
+### 使用方式
+
+1. 把影片拖到頁面上（可以一次多部，影片或錄音檔都可以）。
+2. 選擇影片說的語言。可以在「專有名詞提示」輸入課程名稱和專有名詞，能提高準確度。
+3. 選擇字幕選項：
+   - **SRT 字幕檔與逐字稿**：一定會產生。
+   - **燒錄字幕到影片**：字幕印在畫面上，任何地方播放都看得到，但無法關閉，需要較長時間。可以選字體大小和位置。
+   - **內嵌可切換的字幕軌**：幾秒鐘完成，播放器可以開關字幕；部分網站或社群平台不會顯示。
+4. 按「開始轉換」，頁面會顯示進度和剩餘時間。完成後可以下載檔案、預覽字幕，或開啟存放資料夾。
+5. 轉完後也可以再按「製作有字幕的影片」補做燒錄或字幕軌。
+
+- 第一次轉檔會先下載語音辨識模型（約 1.6 GB，只需要一次）。
+- 結果存放在使用者資料夾下的 `VideoSubtitler`。
+- 中途關掉工具也沒關係：重新啟動後，未完成的工作會從中斷的地方繼續。
+
+### Quick start (English)
+
+1. Install **Python 3.9+** from <https://www.python.org/downloads/> (Windows: tick "Add python.exe to PATH").
+2. Download this repository (**Code → Download ZIP**) and unzip it.
+3. Double-click `start-windows.bat` (Windows) or `start-mac.command` (macOS), or run `./start-linux.sh`.
+   The first run installs everything (5–10 minutes); then your browser opens the app.
+4. Drop videos in, pick the language and subtitle options, press **Start**.
+
+The first job downloads the speech model (~1.6 GB, once). Results go to `~/VideoSubtitler`.
+Unfinished jobs resume after a restart. The app only listens on `127.0.0.1`, so other
+devices cannot reach it.
+
+### How long does it take?
+
+Speech recognition is the slow part. On a typical laptop without an NVIDIA graphics card,
+expect roughly **40–60 minutes per hour of video** with the default model. A computer with
+an NVIDIA GPU (and CUDA installed) is several times faster and is used automatically.
+Burning subtitles re-encodes the video and adds roughly 10–60% of the video length;
+adding a switchable track takes seconds.
+
+| Model | Download | Notes |
+|---|---|---|
+| large-v3-turbo | 1.6 GB | Default. Fast and accurate |
+| large-v3 | 3.1 GB | Most accurate, about 2× slower |
+| small | 0.5 GB | Fastest, noticeably less accurate |
+
+---
+
+## 2. Claude skill Claude 技能
+
+For [Claude Code](https://claude.com/claude-code) (CLI or desktop app). Besides subtitles,
+Claude can read lecture transcripts and write study notes: what the teacher stressed, exam
+hints, examples not in the textbook, appended to your Word handouts if you like.
 
 ```
-12
-00:12:05,320 --> 00:12:07,900
-我們來看迴歸分析的第二個假設
-
-13
-00:12:08,040 --> 00:12:10,610
-殘差要是常態分配
+git clone https://github.com/hazel25580911/video-subtitler ~/.claude/skills/video-subtitler
+pip install -r ~/.claude/skills/video-subtitler/requirements.txt
 ```
 
-`lecture.txt` (for reading and analysis)
-
-```
-[12:05] 我們來看迴歸分析的第二個假設
-[12:08] 殘差要是常態分配
-```
-
-Optional study notes:
-
-```
-## （一）老師提示的考試重點
-- ★【12】迴歸的殘差常態假設：老師說「期末考很常出」，要寫下來。
-- ★【27–29】老師補充課本沒有的例子：用房價預測說明多元共線性。
-```
-
-### Why convert to Traditional Chinese?
-
-Whisper has a single "Chinese" setting and does not choose a script. Its training data is
-mostly Simplified Chinese, so even with a Traditional-Chinese prompt some passages come out
-in Simplified. The skill therefore converts every line with
-[OpenCC](https://github.com/BYVoid/OpenCC) (`s2tw`, Taiwan standard) and switches commas
-and question marks to full-width. Use `--no-traditional` to keep the text as recognized.
-
-## Install
-
-1. **Python 3.9+** and **ffmpeg** (with ffprobe) on your PATH.
-   - Windows: `winget install Gyan.FFmpeg`
-   - macOS: `brew install ffmpeg`
-   - Linux: `sudo apt install ffmpeg`
-2. Python packages:
-   ```
-   pip install -r requirements.txt
-   ```
-3. Put this folder in your skills folder:
-   - Claude Code (all projects): `~/.claude/skills/video-subtitler/`
-   - Claude Code (one project): `<project>/.claude/skills/video-subtitler/`
-   ```
-   git clone https://github.com/hazel25580911/video-subtitler ~/.claude/skills/video-subtitler
-   ```
-   The scripts need to run on your own machine, so Claude Code (CLI or desktop app) is the best fit.
-4. Check: `python ~/.claude/skills/video-subtitler/scripts/transcribe.py --check`
-
-## Use with Claude
-
-Just ask, for example:
+Then ask Claude, for example:
 
 - 「幫 `D:\課程\影片` 裡的影片產生 srt 字幕」
 - 「幫這些上課影片上字幕，並整理老師說會考的重點，加到我的 Word 講義最後面」
-- "Make English subtitles for talk.mp4."
+- "Make English subtitles for talk.mp4 and burn them into the video."
 
-Claude checks your setup, asks before downloading the model (~1.6 GB), estimates the time,
-runs the job in the background, and tells you where the subtitles are.
+### Scripts
 
-## Use the scripts directly
+The skill and the web app share the scripts in `scripts/`; you can also run them directly:
 
 ```bash
 S=~/.claude/skills/video-subtitler/scripts
-
-python $S/download_model.py                          # large-v3-turbo, ~1.6 GB, resumable
-python $S/transcribe.py lecture.mp4 --benchmark 60   # sample subtitles + speed estimate
-python $S/transcribe.py videos/ --prompt "統計學上課內容，包含變異數分析、迴歸。"
-python $S/progress.py videos/.subtitle-work          # live progress and ETA (another terminal)
-python $S/prepare_analysis.py videos/ --out videos/analysis
-python $S/extract_frames.py lecture.mp4 --every 30
+python $S/transcribe.py videos/ --prompt "統計學上課內容，包含變異數分析、迴歸。"   # .srt + .txt next to each video
+python $S/progress.py videos/.subtitle-work                                         # progress and ETA
+python $S/subtitle_video.py lecture.mp4 lecture.srt --burn                          # or --embed
+python $S/download_model.py                                                         # fetch a model, resumable
+python $S/prepare_analysis.py videos/ --out videos/analysis                         # for note-taking
 python $S/notes_to_docx.py notes.md handout.docx --replace-from "老師上課重點"
 ```
 
 | Script | What it does |
 |---|---|
-| `transcribe.py` | Video/audio → `<name>.srt` + `<name>.txt`. Options: `--out`, `--model`, `--language`, `--prompt`, `--max-chars`, `--jobs`, `--device cuda`, `--overwrite`, `--no-traditional`, `--check`, `--benchmark N` |
+| `transcribe.py` | Video/audio → `<name>.srt` + `<name>.txt`. Resumable, parallel workers, `--benchmark N`, `--check` |
+| `subtitle_video.py` | Burn subtitles into the picture (`--burn`) or add a switchable track (`--embed`) |
 | `progress.py` | Progress per file, overall %, ETA from the last 10 minutes |
-| `download_model.py` | Downloads a model with resume and SHA-256 check (`--list` for choices) |
-| `prepare_analysis.py` | Per-minute condensed text + lines where the speaker flags exam points |
-| `extract_frames.py` | One frame every N seconds, named by time, to see the slide at a moment |
+| `download_model.py` | Downloads a model with resume and SHA-256 check |
+| `prepare_analysis.py` | Per-minute condensed transcript + lines where the speaker flags exam points |
+| `extract_frames.py` | One frame every N seconds, named by time |
 | `notes_to_docx.py` | Markdown notes → Word, new file or appended to an existing one |
 
-## Speed and accuracy
+---
 
-- `large-v3-turbo` (default) is about twice as fast as `large-v3` with similar accuracy.
-- On a 6-core laptop CPU, expect very roughly 1–1.5× realtime per worker; several workers
-  run in parallel. An NVIDIA GPU (`--device cuda`, needs CUDA libraries) is much faster.
-- A `--prompt` with the topic and key terms noticeably reduces mis-heard jargon.
-- Speech recognition still makes mistakes with names and technical terms. The `.srt` is
-  plain text; fix it in any editor or in a subtitle editor such as Subtitle Edit.
+## Why convert to Traditional Chinese? 為什麼要繁簡轉換？
+
+Whisper has a single "Chinese" setting and does not choose a script. Its training data is
+mostly Simplified Chinese, so even with a Traditional-Chinese prompt some passages come out
+in Simplified. Every line is therefore converted with [OpenCC](https://github.com/BYVoid/OpenCC)
+(`s2tw`, Taiwan standard), and commas and question marks become full-width.
+
+Whisper 的語言設定只有「中文」一種，不區分繁簡；訓練資料又以簡體為主，所以即使給了繁體提示，部分段落仍會輸出簡體。因此每一行都會再用 OpenCC 轉成台灣繁體。
+
+## Accuracy
+
+Speech recognition still makes mistakes with names and technical terms. Typing key terms
+into the prompt helps a lot. The `.srt` is plain text: fix it in any editor or a subtitle
+editor such as [Subtitle Edit](https://www.nikse.dk/subtitleedit), then use "Make a
+subtitled video" again.
 
 ## Privacy
 
-Everything runs on your machine. Subtitles, transcripts and notes stay in the folders you
-choose. Only subtitle or transcribe recordings you are allowed to, and do not share someone
-else's material without permission.
+Everything runs on your computer. Only subtitle recordings you are allowed to use, and do
+not share other people's material without permission.
 
 ## License
 
 MIT. Whisper models are released by OpenAI under the MIT license; the CTranslate2
-conversions are hosted on Hugging Face by their respective authors.
+conversions are hosted on Hugging Face by their respective authors. The bundled ffmpeg
+(via imageio-ffmpeg) is licensed under the GPL.

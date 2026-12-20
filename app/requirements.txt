@@ -1,0 +1,6 @@
+faster-whisper>=1.0
+opencc-python-reimplemented>=0.1.7
+imageio-ffmpeg>=0.5
+fastapi>=0.110
+uvicorn>=0.29
+python-multipart>=0.0.9

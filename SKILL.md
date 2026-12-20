@@ -27,7 +27,7 @@ and ask only what you cannot decide yourself (see "Ask first").
 ## Phase 1 - Subtitles
 
 1. **Check the environment**: `python scripts/transcribe.py --check`.
-   Needs ffmpeg/ffprobe on PATH and `faster-whisper`. If missing, point the user to
+   Needs `faster-whisper`, and ffmpeg on PATH or the `imageio-ffmpeg` package (which bundles it). If missing, point the user to
    README.md's install section; installing software is their call.
 2. **Model**: default `large-v3-turbo`. With the user's OK, fetch it with
    `python scripts/download_model.py` (resumes on stalls, verifies SHA-256). Without
@@ -56,8 +56,19 @@ and ask only what you cannot decide yourself (see "Ask first").
    line per subtitle). The `.subtitle-work` folder only holds audio and progress
    files; offer to delete it afterwards (ask first).
 
+8. **Subtitles in the video** (only if the user wants it):
+   - `python scripts/subtitle_video.py <video> <srt> --embed` adds a switchable track in
+     seconds (`<name>_soft.mp4`); players can turn it on and off, some websites ignore it.
+   - `python scripts/subtitle_video.py <video> <srt> --burn [--size 24] [--position bottom|top|middle]`
+     draws them onto the picture (`<name>_subtitled.mp4`); visible everywhere, cannot be
+     turned off, re-encodes the video (slow). Run it in the background for long videos.
+
 Optional: `python scripts/extract_frames.py <video> --every 30` saves a frame every 30 s
 named by time (`012m30s.jpg`), useful to see the slide on screen at a given moment.
+
+If the user would rather click than talk, the repository also has a local web app:
+double-click `start-windows.bat` / `start-mac.command`, or run `python app/server.py`
+(see README.md). It does subtitles and the two video options, not the analysis.
 
 ## Phase 2 - Analysis (when asked)
 

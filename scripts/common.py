@@ -39,18 +39,41 @@ def resolve_model(name: str) -> str:
 
 
 def ffmpeg_bin(tool: str = "ffmpeg") -> str:
+    """ffmpeg from PATH, else the copy bundled with the imageio-ffmpeg package.
+
+    ffprobe is optional: callers fall back to parsing `ffmpeg -i`.
+    """
     found = shutil.which(tool)
-    if not found:
-        sys.exit(f"[error] {tool} not found on PATH. Install ffmpeg first (see README).")
-    return found
+    if found:
+        return found
+    if tool == "ffmpeg":
+        try:
+            import imageio_ffmpeg
+            return imageio_ffmpeg.get_ffmpeg_exe()
+        except Exception:
+            pass
+        sys.exit("[error] ffmpeg not found. Install ffmpeg, or: pip install imageio-ffmpeg")
+    raise FileNotFoundError(tool)
 
 
 def media_duration(path: Path) -> float:
-    out = subprocess.run(
-        [ffmpeg_bin("ffprobe"), "-v", "error", "-show_entries", "format=duration",
-         "-of", "csv=p=0", str(path)],
-        capture_output=True, text=True, check=True).stdout.strip()
-    return float(out) if out else 0.0
+    try:
+        out = subprocess.run(
+            [ffmpeg_bin("ffprobe"), "-v", "error", "-show_entries", "format=duration",
+             "-of", "csv=p=0", str(path)],
+            capture_output=True, text=True, check=True).stdout.strip()
+        return float(out) if out else 0.0
+    except (FileNotFoundError, ValueError, subprocess.CalledProcessError):
+        err = subprocess.run([ffmpeg_bin(), "-hide_banner", "-i", str(path)],
+                             capture_output=True, text=True, errors="ignore").stderr
+        m = re.search(r"Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)", err)
+        return int(m.group(1)) * 3600 + int(m.group(2)) * 60 + float(m.group(3)) if m else 0.0
+
+
+def has_video(path: Path) -> bool:
+    err = subprocess.run([ffmpeg_bin(), "-hide_banner", "-i", str(path)],
+                         capture_output=True, text=True, errors="ignore").stderr
+    return bool(re.search(r"Stream #\S+.*: Video: (?!mjpeg|png)", err))
 
 
 def collect_media(inputs) -> list:

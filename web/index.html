@@ -1,0 +1,816 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Video Subtitler · 網頁版（試做）</title>
+<style>
+  :root { --bg:#f6f5f2; --card:#fff; --ink:#1d1d1b; --mute:#6b6a66; --line:#e2e0da; --accent:#2f5d8a; --ok:#2e7d4f; --bad:#b3261e; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:15px/1.6 system-ui,-apple-system,"Segoe UI","Microsoft JhengHei","PingFang TC",sans-serif; background:var(--bg); color:var(--ink); }
+  main { max-width:860px; margin:0 auto; padding:28px 20px 60px; }
+  header { display:flex; justify-content:space-between; align-items:baseline; gap:12px; flex-wrap:wrap; }
+  h1 { font-size:22px; margin:0; }
+  .tag { font-size:12px; color:var(--mute); border:1px solid var(--line); border-radius:99px; padding:1px 8px; margin-left:6px; vertical-align:middle; }
+  button.link { background:none; border:0; color:var(--accent); cursor:pointer; font:inherit; padding:0; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:18px; margin-top:16px; }
+  .note { color:var(--mute); font-size:13px; }
+  .env { font-size:13px; padding:8px 12px; border-radius:8px; margin-top:14px; }
+  .env.ok { background:#e8f3ec; color:var(--ok); } .env.warn { background:#fdf1e3; color:#8a5a12; } .env.bad { background:#fbe9e7; color:var(--bad); }
+  #drop { border:2px dashed var(--line); border-radius:12px; padding:34px 16px; text-align:center; cursor:pointer; transition:.15s; }
+  #drop.over { border-color:var(--accent); background:#eef3f8; }
+  #drop strong { display:block; font-size:16px; margin-bottom:4px; }
+  .row { display:flex; gap:16px; flex-wrap:wrap; margin-top:14px; align-items:end; }
+  label { display:flex; flex-direction:column; gap:4px; font-size:13px; color:var(--mute); }
+  select, input[type=text] { font:inherit; padding:7px 9px; border:1px solid var(--line); border-radius:8px; background:#fff; color:var(--ink); min-width:160px; }
+  input[type=text] { min-width:280px; }
+  .primary { background:var(--accent); color:#fff; border:0; border-radius:8px; padding:9px 20px; font:inherit; font-weight:600; cursor:pointer; }
+  .primary:disabled { opacity:.45; cursor:default; }
+  .ghost { background:#fff; border:1px solid var(--line); border-radius:8px; padding:7px 14px; font:inherit; cursor:pointer; color:var(--ink); text-decoration:none; display:inline-block; }
+  .bar { height:8px; background:#eceae4; border-radius:99px; overflow:hidden; margin:10px 0 6px; }
+  .bar > div { height:100%; width:0; background:var(--accent); transition:width .3s; }
+  #status { font-weight:600; }
+  main.wide { max-width:1180px; }
+  h2 { font-size:17px; margin:0 0 4px; }
+  .actions { display:flex; gap:10px; flex-wrap:wrap; margin-top:12px; align-items:center; }
+  a.primary { text-decoration:none; display:inline-block; }
+  .editor { display:grid; grid-template-columns:minmax(0,1.35fr) minmax(0,1fr); gap:18px; margin-top:12px; }
+  @media (max-width:900px) { .editor { grid-template-columns:1fr; } }
+  .vwrap { position:relative; background:#000; border-radius:8px; overflow:hidden; }
+  .vwrap video { display:block; width:100%; max-height:62vh; }
+  /* the preview is drawn by the same function that burns the subtitles, so it looks the same */
+  .overlay { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
+  .replace input[type=text] { min-width:150px; width:150px; }
+  .cues { list-style:none; margin:0; padding:0; max-height:70vh; overflow:auto; border:1px solid var(--line); border-radius:8px; }
+  .cues li { display:grid; grid-template-columns:auto 1fr; gap:4px 10px; padding:7px 10px; border-bottom:1px solid var(--line); align-items:center; }
+  .cues li.on { background:#eef3f8; }
+  .cues .tm { font:12px/1.2 ui-monospace,Consolas,monospace; color:var(--accent); background:none; border:0; cursor:pointer; padding:2px 0; }
+  .cues input { font:inherit; border:1px solid transparent; border-radius:6px; padding:4px 6px; width:100%; background:transparent; color:var(--ink); }
+  .cues input:hover { border-color:var(--line); } .cues input:focus { border-color:var(--accent); outline:none; background:#fff; }
+  .cues input.changed { background:#fff8e1; }
+  .cues input.auto { background:#e6f2ea; }
+  .panel { border:1px solid var(--line); border-radius:10px; padding:10px 14px; margin-top:14px; }
+  .panel h3 { font-size:14px; margin:0; display:inline; }
+  .panel .row { margin-top:8px; }
+  details.panel summary { cursor:pointer; }
+  .matchbar { display:flex; gap:14px; align-items:center; margin-top:10px; }
+  .matchbar button { white-space:nowrap; }
+  .matches { list-style:none; margin:6px 0 0; padding:0; max-height:240px; overflow:auto; border:1px solid var(--line); border-radius:8px; }
+  .matches li { display:flex; gap:8px; align-items:center; padding:5px 8px; border-bottom:1px solid var(--line); font-size:14px; }
+  .matches li:last-child { border-bottom:0; }
+  .matches .tm { font:12px ui-monospace,Consolas,monospace; color:var(--accent); background:none; border:0; cursor:pointer; padding:0; }
+  .matches mark { background:#ffe08a; border-radius:3px; padding:0 1px; }
+  .matches li.off { color:var(--mute); } .matches li.off mark { background:#eee; }
+  .gloss { list-style:none; margin:8px 0 0; padding:0; display:flex; flex-wrap:wrap; gap:6px; }
+  .gloss li { background:#f1efe9; border-radius:99px; padding:2px 6px 2px 10px; font-size:13px; display:flex; align-items:center; gap:4px; }
+  .gloss li button { background:none; border:0; cursor:pointer; color:var(--mute); font-size:15px; line-height:1; padding:0 4px; }
+  .legend { display:flex; gap:14px; font-size:12px; color:var(--mute); margin-top:6px; }
+  .legend i { display:inline-block; width:12px; height:12px; border-radius:3px; vertical-align:-1px; margin-right:4px; }
+  [hidden] { display:none !important; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1><span data-t="title"></span><span class="tag" data-t="beta"></span></h1>
+    <button class="link" id="lang"></button>
+  </header>
+  <p class="note" data-t="intro"></p>
+  <div id="env" class="env"></div>
+
+  <section class="card">
+    <div id="drop">
+      <strong data-t="drop"></strong>
+      <span class="note" id="fileName" data-t="dropHint"></span>
+      <input type="file" id="file" accept="video/*,audio/*" hidden>
+    </div>
+    <div class="row">
+      <label><span data-t="language"></span>
+        <select id="language"></select>
+      </label>
+      <label><span data-t="model"></span>
+        <select id="model">
+          <option value="turbo" data-t="modelTurbo"></option>
+          <option value="base" data-t="modelBase"></option>
+        </select>
+      </label>
+    </div>
+    <div class="row">
+      <button class="primary" id="start" disabled data-t="start"></button>
+      <button class="ghost" id="stop" hidden data-t="stop"></button>
+    </div>
+  </section>
+
+  <section class="card" id="progress" hidden>
+    <div id="status"></div>
+    <div class="bar"><div id="fill"></div></div>
+    <div class="note" id="detail"></div>
+  </section>
+
+  <section class="card" id="result" hidden>
+    <h2 data-t="editTitle"></h2>
+    <p class="note" data-t="editHint"></p>
+    <p class="note" id="autoInfo" hidden></p>
+    <div class="legend"><span><i style="background:#e6f2ea"></i><span data-t="legendAuto"></span></span><span><i style="background:#fff8e1"></i><span data-t="legendManual"></span></span></div>
+    <div class="editor">
+      <div class="stage">
+        <div class="vwrap" id="vwrap">
+          <video id="player" controls playsinline></video>
+          <canvas class="overlay" id="overlay"></canvas>
+        </div>
+        <div class="row">
+          <label><span data-t="size"></span>
+            <select id="size">
+              <option value="18" data-t="sizeS"></option>
+              <option value="24" selected data-t="sizeM"></option>
+              <option value="32" data-t="sizeL"></option>
+              <option value="40" data-t="sizeXL"></option>
+            </select>
+          </label>
+          <label><span data-t="position"></span>
+            <select id="position">
+              <option value="bottom" data-t="posBottom"></option>
+              <option value="top" data-t="posTop"></option>
+              <option value="middle" data-t="posMiddle"></option>
+            </select>
+          </label>
+        </div>
+        <div class="panel">
+          <h3 data-t="replaceTitle"></h3>
+          <div class="row replace">
+            <label><span data-t="find"></span><input type="text" id="findText"></label>
+            <label><span data-t="replaceWith"></span><input type="text" id="replaceText"></label>
+          </div>
+          <div id="matchBox" hidden>
+            <div class="matchbar">
+              <span class="note" id="matchInfo"></span>
+              <button class="link" id="checkAll" data-t="checkAll"></button>
+              <button class="link" id="checkNone" data-t="checkNone"></button>
+            </div>
+            <ul class="matches" id="matches"></ul>
+            <div class="actions">
+              <button class="primary" id="replaceChecked"></button>
+              <button class="ghost" id="addToGloss" data-t="addToGloss"></button>
+            </div>
+          </div>
+          <p class="note" id="replaceInfo"></p>
+        </div>
+        <details class="panel" id="glossPanel">
+          <summary><h3 data-t="glossTitle"></h3> <span class="note" id="glossCount"></span></summary>
+          <p class="note" data-t="glossHint"></p>
+          <ul class="gloss" id="glossList"></ul>
+          <div class="row replace">
+            <label><span data-t="glossFrom"></span><input type="text" id="glossFrom"></label>
+            <label><span data-t="glossTo"></span><input type="text" id="glossTo"></label>
+            <button class="ghost" id="glossAdd" data-t="glossAdd"></button>
+          </div>
+          <div class="actions">
+            <button class="ghost" id="glossApply" data-t="glossApply"></button>
+          </div>
+        </details>
+      </div>
+      <ol class="cues" id="cues"></ol>
+    </div>
+  </section>
+
+  <section class="card" id="export" hidden>
+    <h2 data-t="exportTitle"></h2>
+    <div class="actions">
+      <button class="primary" id="burn" data-t="burn"></button>
+      <button class="ghost" id="dlSrt" data-t="dlSrt"></button>
+      <button class="ghost" id="dlTxt" data-t="dlTxt"></button>
+    </div>
+    <p class="note" data-t="burnHint"></p>
+    <div id="burnBox" hidden>
+      <div id="burnStatus"></div>
+      <div class="bar"><div id="burnFill"></div></div>
+      <div class="note" id="burnDetail"></div>
+      <div class="actions">
+        <button class="ghost" id="burnStop" data-t="stop"></button>
+        <a class="primary" id="dlVideo" hidden data-t="dlVideo"></a>
+      </div>
+    </div>
+  </section>
+
+  <p class="note" data-t="privacy"></p>
+</main>
+
+<script type="module">
+import OpenCC from "https://cdn.jsdelivr.net/npm/opencc-js@1.4.2/dist/esm/cn2t.js";
+
+// ------------------------------------------------------------------ text
+const I18N = {
+  "zh-Hant": {
+    title: "影片字幕工具", beta: "網頁版・試做", switchLang: "English",
+    intro: "把影片拖進來，在你自己的瀏覽器裡產生 SRT 字幕檔和逐字稿。影片不會上傳到任何地方。",
+    envGpu: "✓ 這個瀏覽器可以用顯示卡加速（WebGPU）。",
+    envNoF16: "✓ 可以用顯示卡加速（WebGPU），但不支援半精度，模型會大一些。",
+    envCpu: "⚠ 這個瀏覽器不能用顯示卡加速，只能用較小的模型，速度會很慢。建議用新版 Chrome 或 Edge。",
+    drop: "把影片或錄音檔拖到這裡", dropHint: "或點一下選擇檔案",
+    language: "影片說的語言", model: "辨識模型",
+    modelTurbo: "高準確度（第一次下載約 560 MB）", modelBase: "輕量（約 80 MB，準確度較低）",
+    start: "開始產生字幕", stop: "停止",
+    reading: "正在讀取影片的聲音…", loadModel: "正在載入辨識模型…",
+    downloading: "第一次使用：正在下載模型 {a} / {b} MB（之後會記住，不用再下載）",
+    transcribing: "正在辨識… {p}%", detail: "已處理 {d} / {t}　速度：影片長度的 {x} 倍　預估剩餘 {eta}",
+    done: "辨識完成", dlSrt: "下載 SRT 字幕檔", dlTxt: "下載逐字稿",
+    editTitle: "② 調整字幕", editHint: "直接在右邊修改聽錯的字；點時間可以跳到那一句。清空一句的文字就會刪掉那一句。改的內容會馬上出現在影片上。",
+    size: "字幕大小", sizeS: "小", sizeM: "中", sizeL: "大", sizeXL: "特大",
+    position: "字幕位置", posBottom: "下方", posTop: "上方", posMiddle: "中間",
+    replaceTitle: "尋找與取代", find: "尋找", replaceWith: "取代成",
+    matchInfo: "找到 {n} 句，已勾選 {k} 句。取消勾選本來就正確的句子；點時間可以聽那一句。", notFound: "找不到這個字。",
+    checkAll: "全選", checkNone: "全不選", replaceChecked: "取代勾選的 {k} 句", replaced: "已取代 {n} 句。",
+    addToGloss: "記到常錯字對照表", glossAdded: "已記住「{a} → {b}」，以後辨識完會自動改。",
+    glossTitle: "常錯字對照表", glossCount: "（{n} 組）",
+    glossHint: "辨識完成後會自動把左邊的字改成右邊的字，並記在這個瀏覽器裡，下次打開還在。只放「每次出現都是錯的」字；有時對有時錯的，請用上面的「尋找與取代」逐句勾選。",
+    glossFrom: "常聽錯成", glossTo: "正確的字", glossAdd: "新增", glossApply: "把對照表套用到目前的字幕", glossApplied: "對照表改了 {n} 句。",
+    autoInfo: "常錯字對照表已自動修正 {n} 句（綠色），請看一眼確認。", legendAuto: "對照表自動改的", legendManual: "你改的", remove: "刪除",
+    exportTitle: "③ 下載", burn: "製作燒錄字幕的影片",
+    burnHint: "字幕會直接印在畫面上，任何播放器都看得到。需要重新製作整部影片，影片越長越久；製作時請不要關掉這個分頁。",
+    burnPrep: "正在準備…", burning: "正在燒錄字幕… {p}%", burnDetail: "已處理 {d} / {t}　預估剩餘 {eta}",
+    burnDone: "完成！", dlVideo: "下載有字幕的影片", burnFail: "燒錄失敗：{m}", burnNoVideo: "這個檔案沒有畫面，無法燒錄字幕。",
+    burnUnsupported: "這個瀏覽器不支援在網頁裡製作影片。請改用新版 Chrome 或 Edge。",
+    stopped: "已停止。", failed: "發生錯誤：{m}", decodeFail: "讀不出這個檔案的聲音。請換成 MP4、MP3、M4A 或 WAV 再試。",
+    privacy: "隱私：語音辨識完全在這台電腦的瀏覽器裡執行，影片和字幕都不會離開你的電腦。只會從網路下載程式和語音模型。",
+    min: "{m} 分 {s} 秒", sec: "{s} 秒",
+  },
+  en: {
+    title: "Video Subtitler", beta: "Web · preview", switchLang: "中文",
+    intro: "Drop a video to make SRT subtitles and a transcript inside your own browser. Nothing is uploaded.",
+    envGpu: "✓ This browser can use the graphics card (WebGPU).",
+    envNoF16: "✓ WebGPU is available without half precision; the model download is a bit larger.",
+    envCpu: "⚠ No WebGPU in this browser: only the small model, and slowly. Use a recent Chrome or Edge.",
+    drop: "Drop a video or audio file here", dropHint: "or click to choose a file",
+    language: "Spoken language", model: "Model",
+    modelTurbo: "Accurate (first download ~560 MB)", modelBase: "Light (~80 MB, less accurate)",
+    start: "Make subtitles", stop: "Stop",
+    reading: "Reading the audio…", loadModel: "Loading the speech model…",
+    downloading: "First use: downloading the model {a} / {b} MB (kept for next time)",
+    transcribing: "Recognizing… {p}%", detail: "{d} of {t} done · speed {x}× real time · about {eta} left",
+    done: "Recognition finished", dlSrt: "Download SRT", dlTxt: "Download transcript",
+    editTitle: "② Edit subtitles", editHint: "Fix misheard words on the right; click a time to jump there. Clearing a line deletes it. Changes show on the video at once.",
+    size: "Size", sizeS: "Small", sizeM: "Medium", sizeL: "Large", sizeXL: "Extra large",
+    position: "Position", posBottom: "Bottom", posTop: "Top", posMiddle: "Middle",
+    replaceTitle: "Find and replace", find: "Find", replaceWith: "Replace with",
+    matchInfo: "{n} lines found, {k} ticked. Untick the lines that are already right; click a time to listen.", notFound: "Not found.",
+    checkAll: "Tick all", checkNone: "Untick all", replaceChecked: "Replace in {k} ticked lines", replaced: "Replaced in {n} lines.",
+    addToGloss: "Add to my word list", glossAdded: "Saved “{a} → {b}”; it will be fixed automatically from now on.",
+    glossTitle: "My word list", glossCount: "({n})",
+    glossHint: "After recognition, words on the left are changed to the words on the right. The list is kept in this browser. Only add words that are wrong every time; for words that are sometimes right, use Find and replace above.",
+    glossFrom: "Often heard as", glossTo: "Correct word", glossAdd: "Add", glossApply: "Apply the list to these subtitles", glossApplied: "The list changed {n} lines.",
+    autoInfo: "Your word list fixed {n} lines (green); please check them.", legendAuto: "Fixed by word list", legendManual: "Edited by you", remove: "Remove",
+    exportTitle: "③ Download", burn: "Make video with burned-in subtitles",
+    burnHint: "Subtitles are drawn onto the picture, so every player shows them. The whole video is re-encoded, which takes a while for long videos; keep this tab open.",
+    burnPrep: "Preparing…", burning: "Burning subtitles… {p}%", burnDetail: "{d} of {t} done · about {eta} left",
+    burnDone: "Done!", dlVideo: "Download subtitled video", burnFail: "Burning failed: {m}", burnNoVideo: "This file has no picture to put subtitles on.",
+    burnUnsupported: "This browser cannot make videos in a page. Use a recent Chrome or Edge.",
+    stopped: "Stopped.", failed: "Error: {m}", decodeFail: "Could not read audio from this file. Try MP4, MP3, M4A or WAV.",
+    privacy: "Privacy: recognition runs in this browser on this computer; the video and subtitles never leave it. Only the program and the speech model are downloaded.",
+    min: "{m} min {s} s", sec: "{s} s",
+  },
+};
+const LANGS = [["zh", "中文", "Chinese"], ["en", "英文", "English"], ["ja", "日文", "Japanese"],
+               ["ko", "韓文", "Korean"], ["yue", "粵語", "Cantonese"], ["fr", "法文", "French"],
+               ["de", "德文", "German"], ["es", "西班牙文", "Spanish"]];
+let ui = localStorage.getItem("vs-ui") || (navigator.language.startsWith("zh") ? "zh-Hant" : "en");
+const t = (k, v = {}) => (I18N[ui][k] || k).replace(/\{(\w+)\}/g, (_, n) => v[n] ?? "");
+const $ = (id) => document.getElementById(id);
+
+function applyText() {
+  document.documentElement.lang = ui;
+  document.querySelectorAll("[data-t]").forEach((el) => { if (el.id !== "fileName" || !file) el.textContent = t(el.dataset.t); });
+  document.querySelectorAll("[data-tp]").forEach((el) => (el.placeholder = t(el.dataset.tp)));
+  $("lang").textContent = t("switchLang");
+  const cur = $("language").value || "zh";
+  $("language").innerHTML = LANGS.map(([c, zh, en]) => `<option value="${c}">${ui === "en" ? en : zh}</option>`).join("");
+  $("language").value = cur;
+  showEnv();
+}
+$("lang").onclick = () => { ui = ui === "en" ? "zh-Hant" : "en"; localStorage.setItem("vs-ui", ui); applyText(); renderGloss(); findMatches(); };
+
+// ------------------------------------------------------------------ environment
+let device = "wasm", envKey = "envCpu";
+async function detect() {
+  try {
+    const a = await navigator.gpu?.requestAdapter();
+    if (a) { device = "webgpu"; envKey = a.features.has("shader-f16") ? "envGpu" : "envNoF16"; }
+  } catch {}
+  if (device === "wasm") $("model").value = "base";
+  showEnv();
+}
+function showEnv() {
+  const el = $("env");
+  el.textContent = t(envKey);
+  el.className = "env " + (device === "webgpu" ? (envKey === "envGpu" ? "ok" : "warn") : "bad");
+}
+
+// ------------------------------------------------------------------ file input
+let file = null;
+const drop = $("drop");
+drop.onclick = () => $("file").click();
+$("file").onchange = (e) => pick(e.target.files[0]);
+drop.ondragover = (e) => { e.preventDefault(); drop.classList.add("over"); };
+drop.ondragleave = () => drop.classList.remove("over");
+drop.ondrop = (e) => { e.preventDefault(); drop.classList.remove("over"); pick(e.dataTransfer.files[0]); };
+function pick(f) {
+  if (!f) return;
+  file = f;
+  $("fileName").textContent = `${f.name}（${(f.size / 1e6).toFixed(1)} MB）`;
+  $("start").disabled = false;
+}
+
+// ------------------------------------------------------------------ audio
+async function readAudio(f) {
+  const buf = await f.arrayBuffer();
+  const probe = new AudioContext();
+  let decoded;
+  try { decoded = await probe.decodeAudioData(buf); } finally { probe.close(); }
+  // resample to 16 kHz mono
+  const len = Math.ceil(decoded.duration * 16000);
+  const off = new OfflineAudioContext(1, len, 16000);
+  const src = off.createBufferSource();
+  src.buffer = decoded; src.connect(off.destination); src.start();
+  const out = await off.startRendering();
+  return out.getChannelData(0);
+}
+
+// ------------------------------------------------------------------ subtitles (same rules as scripts/transcribe.py)
+const NO_SPACE = new Set(["zh", "ja", "yue", "th", "lo", "my", "km", "bo"]);
+const BREAK_AFTER = new Set("，。！？；：、,.!?;:");
+
+function makeCues(words, maxChars, joiner, maxGap = 0.8) {
+  const raw = [];
+  let cur = [], start = 0, end = 0;
+  const flush = () => {
+    const text = (joiner === " " ? cur.map((w) => w.trim()).join(" ") : cur.join("")).trim();
+    if (text) raw.push([start, end, text]);
+    cur = [];
+  };
+  const endsClause = (w) => { const s = w.trim(); return !!s && BREAK_AFTER.has(s[s.length - 1]); };
+  const slack = Math.max(3, Math.floor(maxChars / 6));
+  for (let i = 0; i < words.length; i++) {
+    const w = words[i];
+    if (cur.length && w.s - end > maxGap) flush();
+    if (!cur.length) start = w.s;
+    cur.push(w.text); end = w.e;
+    const length = cur.join("").trim().length;
+    let cut = false;
+    if (endsClause(w.text) && length >= Math.floor(maxChars / 2)) cut = true;
+    else if (length >= maxChars) {
+      cut = true;
+      let ahead = length;
+      for (const nxt of words.slice(i + 1)) {
+        ahead += nxt.text.trim().length;
+        if (ahead > maxChars + slack) break;
+        if (endsClause(nxt.text)) { cut = false; break; }
+      }
+    }
+    if (cut) flush();
+  }
+  if (cur.length) flush();
+  // a leftover of a few characters joins the cue before it
+  const cues = [];
+  for (const c of raw) {
+    const prev = cues[cues.length - 1];
+    const tiny = joiner === "" ? c[2].replace(/[，。！？、,.!? ]/g, "").length <= 2 : c[2].split(/\s+/).length <= 1;
+    if (prev && tiny && c[0] - prev[1] < maxGap) { prev[1] = c[1]; prev[2] += (joiner || "") + c[2]; }
+    else cues.push([...c]);
+  }
+  return cues;
+}
+
+// The browser model may give a whole phrase per timestamp instead of single words. Split such
+// phrases into characters (zh/ja) or words and spread the time evenly so long lines can be cut.
+function expandWords(chunks, noSpace) {
+  const out = [];
+  for (const c of chunks) {
+    const parts = noSpace ? Array.from(c.text.replace(/\s+/g, "")) : c.text.trim().split(/\s+/).map((w) => " " + w);
+    if (parts.length <= 1) { out.push(c); continue; }
+    const weight = (p) => Math.max(p.trim().length, 1);
+    const total = parts.reduce((n, p) => n + weight(p), 0);
+    let at = c.s;
+    for (const p of parts) {
+      const d = (c.e - c.s) * weight(p) / total;
+      out.push({ text: p, s: at, e: at + d });
+      at += d;
+    }
+  }
+  return out;
+}
+
+// Chinese/Japanese from the browser model usually has no punctuation, so cutting at max_chars
+// splits words. Use the model's own phrases (they follow pauses) as the units instead:
+// a too-long phrase is split into equal parts, short neighbours are joined while they fit.
+function phraseCues(chunks, maxChars, maxGap = 0.8) {
+  const units = [];
+  for (const c of chunks) {
+    const text = c.text.replace(/\s+/g, "");
+    if (!text) continue;
+    const prev = units[units.length - 1];
+    if (prev && prev[2] === text && c.s - prev[1] < 2) continue;   // repeated phrase (model echo)
+    const chars = Array.from(text), slack = Math.max(3, Math.floor(maxChars / 6));
+    if (chars.length <= maxChars + slack) { units.push([c.s, c.e, text]); continue; }
+    if (/[，。！？；：、,.!?;:]/.test(text)) {                       // has punctuation: use the normal rules
+      units.push(...makeCues(expandWords([c], true), maxChars, ""));
+      continue;
+    }
+    const n = Math.ceil(chars.length / maxChars), per = Math.ceil(chars.length / n), dur = c.e - c.s;
+    for (let i = 0; i < chars.length; i += per) {
+      const j = Math.min(i + per, chars.length);
+      units.push([c.s + dur * i / chars.length, c.s + dur * j / chars.length, chars.slice(i, j).join("")]);
+    }
+  }
+  const cues = [];
+  for (const u of units) {
+    const prev = cues[cues.length - 1];
+    if (prev && u[0] - prev[1] < maxGap && Array.from(prev[2] + u[2]).length <= maxChars) {
+      prev[1] = u[1]; prev[2] += u[2];
+    } else cues.push([...u]);
+  }
+  return cues;
+}
+
+const cn2tw = OpenCC.Converter({ from: "cn", to: "tw" });
+function cleanCue(text, lang) {
+  text = text.split(/\s+/).join(" ").trim();
+  if (lang === "zh") text = cn2tw(text).replace(/,/g, "，").replace(/\?/g, "？").replace(/!/g, "！").replace(/ /g, "");
+  if (NO_SPACE.has(lang)) text = text.replace(/[，。、,.]+$/, "");
+  return text;
+}
+const pad = (n, w = 2) => String(n).padStart(w, "0");
+function srtTime(sec) {
+  const ms = Math.round(Math.max(sec, 0) * 1000);
+  return `${pad(Math.floor(ms / 3600000))}:${pad(Math.floor(ms % 3600000 / 60000))}:${pad(Math.floor(ms % 60000 / 1000))},${pad(ms % 1000, 3)}`;
+}
+// Final display times: at least minDur on screen, never overlapping the next line. Empty lines are dropped.
+function timed(cues, minDur = 0.7) {
+  const list = cues.filter((c) => c.text.trim()).sort((a, b) => a.s - b.s);
+  return list.map((c, i) => {
+    let e = Math.max(c.e, c.s + minDur);
+    if (i + 1 < list.length) e = Math.min(e, list[i + 1].s - 0.01);
+    return { s: c.s, e: Math.max(e, c.s + 0.2), text: c.text.trim() };
+  });
+}
+function buildOutputs(cues) {
+  const blocks = [], lines = [];
+  timed(cues).forEach(({ s, e, text }, i) => {
+    blocks.push(`${i + 1}\n${srtTime(s)} --> ${srtTime(e)}\n${text}\n`);
+    const si = Math.floor(s);
+    lines.push(`[${pad(Math.floor(si / 60))}:${pad(si % 60)}] ${text}`);
+  });
+  return { srt: blocks.join("\n"), txt: lines.join("\n") + "\n" };
+}
+
+// ------------------------------------------------------------------ drawing subtitles (preview and burn)
+// Sizes follow the desktop app's burn (libass on a 288-line canvas): size 24 ≈ 8.3% of the picture height.
+const FONT = '"Microsoft JhengHei","PingFang TC","Noto Sans TC","Noto Sans CJK TC","Heiti TC",sans-serif';
+function wrapLines(ctx, text, maxW) {
+  if (ctx.measureText(text).width <= maxW) return [text];
+  const spaced = /\s/.test(text);
+  const units = spaced ? text.split(/\s+/) : Array.from(text);
+  const n = Math.ceil(ctx.measureText(text).width / maxW);
+  const per = Math.ceil(units.length / n), out = [];
+  for (let i = 0; i < units.length; i += per) out.push(units.slice(i, i + per).join(spaced ? " " : ""));
+  return out;
+}
+// Draw `text` on a picture occupying (x, y, w, h) of the context.
+function drawSubtitle(ctx, text, size, position, x = 0, y = 0, w = ctx.canvas.width, h = ctx.canvas.height) {
+  if (!text) return;
+  const unit = h / 288, fontPx = size * unit, outline = Math.max(1.5, 2 * unit), margin = 24 * unit;
+  ctx.save();
+  ctx.font = `700 ${fontPx}px ${FONT}`;
+  ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.lineJoin = "round";
+  const lines = wrapLines(ctx, text, w * 0.92), lh = fontPx * 1.2, block = lh * lines.length;
+  let top = position === "top" ? y + margin : position === "middle" ? y + (h - block) / 2 : y + h - margin - block;
+  for (const line of lines) {
+    const cy = top + lh / 2;
+    ctx.lineWidth = outline * 2; ctx.strokeStyle = "#000"; ctx.strokeText(line, x + w / 2, cy);
+    ctx.fillStyle = "#fff"; ctx.fillText(line, x + w / 2, cy);
+    top += lh;
+  }
+  ctx.restore();
+}
+
+// ------------------------------------------------------------------ run
+let worker = null;
+const fmtDur = (sec) => { sec = Math.max(0, Math.round(sec)); return sec >= 60 ? t("min", { m: Math.floor(sec / 60), s: sec % 60 }) : t("sec", { s: sec }); };
+function setStatus(text, frac, detail = "") {
+  $("progress").hidden = false;
+  $("status").textContent = text;
+  $("fill").style.width = frac == null ? "0" : `${Math.round(frac * 100)}%`;
+  $("detail").textContent = detail;
+}
+function busy(on) {
+  $("start").disabled = on || !file; $("stop").hidden = !on;
+  drop.style.pointerEvents = on ? "none" : "";
+}
+
+$("stop").onclick = () => { worker?.terminate(); worker = null; busy(false); setStatus(t("stopped"), null); };
+
+$("start").onclick = async () => {
+  const lang = $("language").value, model = $("model").value;
+  $("result").hidden = true; $("export").hidden = true; busy(true);
+  navigator.storage?.persist?.();   // ask the browser to keep the downloaded model instead of clearing it when disk is low
+  setStatus(t("reading"), null);
+  let audio;
+  try { audio = await readAudio(file); }
+  catch { setStatus(t("decodeFail"), null); busy(false); return; }
+
+  const words = [];
+  worker?.terminate();
+  worker = new Worker(new URL("./worker.js", import.meta.url), { type: "module" });
+  worker.onmessage = ({ data: m }) => {
+    if (m.type === "stage") setStatus(t(m.stage === "model" ? "loadModel" : "transcribing", { p: 0 }), 0);
+    else if (m.type === "download") setStatus(t("downloading", { a: Math.round(m.loaded / 1e6), b: Math.round(m.total / 1e6) }), m.loaded / m.total);
+    else if (m.type === "words") {
+      words.push(...m.words);
+      const f = m.done / m.total, speed = m.done / Math.max(m.elapsed, 0.01);
+      setStatus(t("transcribing", { p: Math.round(f * 100) }), f,
+        t("detail", { d: fmtDur(m.done), t: fmtDur(m.total), x: speed.toFixed(1), eta: fmtDur((m.total - m.done) / speed) }));
+      window.__vs = { done: m.done, total: m.total, elapsed: m.elapsed };
+    }
+    else if (m.type === "finished") finish(words, lang);
+    else if (m.type === "error") { setStatus(t("failed", { m: m.message }), null); busy(false); }
+  };
+  worker.postMessage({ type: "run", audio, language: lang, model, device }, [audio.buffer]);
+};
+
+function makeSubtitles(words, lang) {
+  const zhLike = NO_SPACE.has(lang);
+  return (zhLike ? phraseCues(words, 18) : makeCues(expandWords(words, false), 42, " "))
+    .map(([s, e, x]) => { const orig = cleanCue(x, lang), auto = applyGloss(orig); return { s, e, orig, auto, text: auto }; })
+    .filter((c) => c.text);
+}
+
+// ------------------------------------------------------------------ editor
+let cues = [], isVideo = false;
+const player = $("player"), overlay = $("overlay");
+const stem = () => file.name.replace(/\.[^.]+$/, "");
+const clock = (sec) => { const s = Math.floor(sec); return `${pad(Math.floor(s / 60))}:${pad(s % 60)}.${Math.floor((sec % 1) * 10)}`; };
+const style = () => ({ size: +$("size").value, position: $("position").value });
+
+function finish(words, lang) {
+  busy(false); worker?.terminate(); worker = null;
+  cues = makeSubtitles(words, lang);
+  window.__vsResult = { words, cues };
+  player.src = URL.createObjectURL(file);
+  player.onloadedmetadata = () => { isVideo = player.videoWidth > 0; $("burn").disabled = !isVideo; drawOverlay(); };
+  renderCues();
+  const nAuto = cues.filter((c) => c.auto !== c.orig).length;
+  $("autoInfo").hidden = !nAuto; $("autoInfo").textContent = t("autoInfo", { n: nAuto });
+  $("findText").value = ""; $("replaceText").value = ""; findMatches();
+  $("result").hidden = false; $("export").hidden = false; $("burnBox").hidden = true;
+  document.querySelector("main").classList.add("wide");
+  setStatus(t("done"), 1, $("detail").textContent);
+}
+
+// green: changed by the word list and not touched since; yellow: changed by hand
+function paint(inp, c) {
+  inp.classList.toggle("auto", c.text === c.auto && c.auto !== c.orig);
+  inp.classList.toggle("changed", c.text !== c.auto);
+}
+
+function renderCues() {
+  const ol = $("cues");
+  ol.innerHTML = "";
+  cues.forEach((c, i) => {
+    const li = document.createElement("li");
+    li.dataset.i = i;
+    const tm = document.createElement("button");
+    tm.className = "tm"; tm.textContent = clock(c.s);
+    tm.onclick = () => { player.currentTime = c.s + 0.01; player.play(); };
+    const inp = document.createElement("input");
+    inp.value = c.text;
+    paint(inp, c);
+    inp.oninput = () => { c.text = inp.value; paint(inp, c); drawOverlay(); };
+    inp.onfocus = () => { if (player.paused) { player.currentTime = c.s + 0.01; } };
+    li.append(tm, inp);
+    ol.append(li);
+  });
+}
+
+let lastOn = -1;
+function cueIndexAt(time) {
+  for (let i = 0; i < cues.length; i++) {
+    if (time >= cues[i].s && time < Math.max(cues[i].e, cues[i].s + 0.7)) return i;
+  }
+  return -1;
+}
+function drawOverlay() {
+  const dpr = window.devicePixelRatio || 1;
+  const W = overlay.clientWidth, H = overlay.clientHeight;
+  if (overlay.width !== Math.round(W * dpr)) { overlay.width = Math.round(W * dpr); overlay.height = Math.round(H * dpr); }
+  const ctx = overlay.getContext("2d");
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, W, H);
+  const i = cueIndexAt(player.currentTime);
+  if (i !== lastOn) {
+    document.querySelector(`.cues li[data-i="${lastOn}"]`)?.classList.remove("on");
+    const li = document.querySelector(`.cues li[data-i="${i}"]`);
+    li?.classList.add("on");
+    if (li && !li.contains(document.activeElement)) li.scrollIntoView({ block: "nearest" });
+    lastOn = i;
+  }
+  if (i < 0 || !player.videoWidth) return;
+  // the picture inside the element (letterboxed to keep its shape)
+  const scale = Math.min(W / player.videoWidth, H / player.videoHeight);
+  const pw = player.videoWidth * scale, ph = player.videoHeight * scale;
+  const { size, position } = style();
+  drawSubtitle(ctx, cues[i].text.trim(), size, position, (W - pw) / 2, (H - ph) / 2, pw, ph);
+}
+player.addEventListener("timeupdate", drawOverlay);
+player.addEventListener("seeked", drawOverlay);
+player.addEventListener("play", function tick() { drawOverlay(); if (!player.paused) requestAnimationFrame(tick); });
+window.addEventListener("resize", drawOverlay);
+$("size").onchange = drawOverlay; $("position").onchange = drawOverlay;
+
+function refreshEditor() { renderCues(); lastOn = -1; drawOverlay(); }
+const seek = (c) => { player.currentTime = c.s + 0.01; player.play(); };
+
+// ------------------------------------------------------------------ find and replace, line by line
+// Every line containing the word is listed with a tick box; only ticked lines are changed.
+// For one search word: lines already replaced are not listed again (the new text may still contain
+// the word, e.g. 看電視 → 看電視節目), and lines the user unticked stay unticked.
+let ticked = new Set(), matchTerm = null, doneIdx = new Set(), untickIdx = new Set();
+function findMatches() {
+  const a = $("findText").value;
+  $("replaceInfo").textContent = "";
+  if (a !== matchTerm) { matchTerm = a; doneIdx = new Set(); untickIdx = new Set(); }
+  if (!a) { $("matchBox").hidden = true; return; }
+  const hits = cues.map((c, i) => [c, i]).filter(([c, i]) => c.text.includes(a) && !doneIdx.has(i));
+  if (!hits.length) { $("matchBox").hidden = true; $("replaceInfo").textContent = t("notFound"); return; }
+  ticked = new Set(hits.map(([, i]) => i).filter((i) => !untickIdx.has(i)));
+  const ul = $("matches");
+  ul.innerHTML = "";
+  for (const [c, i] of hits) {
+    const li = document.createElement("li");
+    const box = document.createElement("input");
+    box.type = "checkbox"; box.checked = ticked.has(i);
+    li.classList.toggle("off", !box.checked);
+    box.onchange = () => {
+      if (box.checked) { ticked.add(i); untickIdx.delete(i); } else { ticked.delete(i); untickIdx.add(i); }
+      li.classList.toggle("off", !box.checked); updateMatchInfo(hits.length);
+    };
+    const tm = document.createElement("button");
+    tm.className = "tm"; tm.textContent = clock(c.s); tm.onclick = () => seek(c);
+    const span = document.createElement("span");
+    c.text.split(a).forEach((part, k) => {
+      if (k) { const m = document.createElement("mark"); m.textContent = a; span.append(m); }
+      span.append(document.createTextNode(part));
+    });
+    span.style.cursor = "pointer"; span.onclick = () => seek(c);
+    li.append(box, tm, span);
+    ul.append(li);
+  }
+  $("matchBox").hidden = false;
+  updateMatchInfo(hits.length);
+}
+function updateMatchInfo(n) {
+  $("matchInfo").textContent = t("matchInfo", { n, k: ticked.size });
+  $("replaceChecked").textContent = t("replaceChecked", { k: ticked.size });
+  $("replaceChecked").disabled = !ticked.size;
+}
+$("findText").oninput = findMatches;
+const setAll = (on) => $("matches").querySelectorAll("input[type=checkbox]").forEach((b) => { if (b.checked !== on) { b.checked = on; b.onchange(); } });
+$("checkAll").onclick = () => setAll(true);
+$("checkNone").onclick = () => setAll(false);
+$("replaceChecked").onclick = () => {
+  const a = $("findText").value, b = $("replaceText").value;
+  let n = 0;
+  for (const i of ticked) { if (cues[i].text.includes(a)) { cues[i].text = cues[i].text.split(a).join(b); doneIdx.add(i); n++; } }
+  refreshEditor();
+  findMatches();   // lines left unticked stay listed, unticked
+  $("replaceInfo").textContent = t("replaced", { n });
+};
+$("addToGloss").onclick = () => {
+  const a = $("findText").value.trim(), b = $("replaceText").value.trim();
+  if (!a) return;
+  addGloss(a, b);
+  $("replaceInfo").textContent = t("glossAdded", { a, b });
+};
+
+// ------------------------------------------------------------------ word list (kept in this browser)
+const GLOSS_KEY = "vs-glossary";
+const loadGloss = () => { try { return JSON.parse(localStorage.getItem(GLOSS_KEY)) || []; } catch { return []; } };
+let gloss = loadGloss();
+function saveGloss() { localStorage.setItem(GLOSS_KEY, JSON.stringify(gloss)); renderGloss(); }
+function addGloss(from, to) {
+  if (!from || from === to) return;
+  gloss = gloss.filter((g) => g.from !== from);
+  gloss.push({ from, to });
+  saveGloss();
+}
+function renderGloss() {
+  const ul = $("glossList");
+  ul.innerHTML = "";
+  for (const g of gloss) {
+    const li = document.createElement("li");
+    li.append(document.createTextNode(`${g.from} → ${g.to || "∅"}`));
+    const x = document.createElement("button");
+    x.textContent = "×"; x.title = t("remove");
+    x.onclick = () => { gloss = gloss.filter((h) => h !== g); saveGloss(); };
+    li.append(x);
+    ul.append(li);
+  }
+  $("glossCount").textContent = t("glossCount", { n: gloss.length });
+}
+// Longer entries first, so "第三變相" is handled before a shorter entry like "變相".
+function applyGloss(text) {
+  for (const g of [...gloss].sort((a, b) => b.from.length - a.from.length)) text = text.split(g.from).join(g.to);
+  return text;
+}
+function glossAll() {
+  let n = 0;
+  for (const c of cues) {
+    const fixed = applyGloss(c.text);
+    if (fixed !== c.text) { if (c.text === c.auto) c.auto = fixed; c.text = fixed; n++; }
+  }
+  return n;
+}
+$("glossAdd").onclick = () => {
+  const a = $("glossFrom").value.trim(), b = $("glossTo").value.trim();
+  if (!a) return;
+  addGloss(a, b);
+  $("glossFrom").value = ""; $("glossTo").value = "";
+};
+$("glossApply").onclick = () => {
+  const n = glossAll();
+  refreshEditor();
+  $("autoInfo").hidden = false; $("autoInfo").textContent = t("glossApplied", { n });
+};
+renderGloss();
+
+// ------------------------------------------------------------------ downloads
+function save(blob, name) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+}
+$("dlSrt").onclick = () => save(new Blob([buildOutputs(cues).srt], { type: "application/x-subrip" }), `${stem()}.srt`);
+$("dlTxt").onclick = () => save(new Blob([buildOutputs(cues).txt], { type: "text/plain" }), `${stem()}.txt`);
+
+// ------------------------------------------------------------------ burn
+let conversion = null;
+function burnStatus(text, frac, detail = "") {
+  $("burnBox").hidden = false;
+  $("burnStatus").textContent = text;
+  $("burnFill").style.width = frac == null ? "0" : `${Math.round(frac * 100)}%`;
+  $("burnDetail").textContent = detail;
+}
+$("burnStop").onclick = () => conversion?.cancel();
+
+$("burn").onclick = async () => {
+  if (typeof VideoEncoder === "undefined") { burnStatus(t("burnUnsupported"), null); return; }
+  $("burn").disabled = true; $("dlVideo").hidden = true; $("burnStop").hidden = false;
+  burnStatus(t("burnPrep"), null);
+  const list = timed(cues), { size, position } = style();
+  try {
+    const MB = await import("https://cdn.jsdelivr.net/npm/mediabunny@1.66.8/dist/bundles/mediabunny.min.mjs");
+    const input = new MB.Input({ source: new MB.BlobSource(file), formats: MB.ALL_FORMATS });
+    const vt = await input.getPrimaryVideoTrack();
+    if (!vt) throw new Error(t("burnNoVideo"));
+    const output = new MB.Output({ format: new MB.Mp4OutputFormat({ fastStart: "in-memory" }), target: new MB.BufferTarget() });
+    let canvas = null, ctx = null, k = 0;
+    conversion = await MB.Conversion.init({
+      input, output,
+      video: {
+        forceTranscode: true, codec: "avc", bitrate: MB.QUALITY_HIGH,
+        process: (sample) => {
+          if (!canvas) { canvas = new OffscreenCanvas(sample.displayWidth, sample.displayHeight); ctx = canvas.getContext("2d"); }
+          sample.draw(ctx, 0, 0, canvas.width, canvas.height);
+          const time = sample.timestamp;
+          while (k < list.length && list[k].e <= time) k++;
+          if (k < list.length && list[k].s <= time) drawSubtitle(ctx, list[k].text, size, position);
+          return canvas;
+        },
+      },
+    });
+    if (!conversion.isValid) throw new Error(conversion.discardedTracks.map((d) => d.reason).join(", ") || "invalid");
+    const t0 = performance.now(), total = player.duration || 0;
+    conversion.onProgress = (p) => {
+      const el = (performance.now() - t0) / 1000, eta = p > 0.02 ? el * (1 - p) / p : null;
+      burnStatus(t("burning", { p: Math.round(p * 100) }), p,
+        total ? t("burnDetail", { d: fmtDur(total * p), t: fmtDur(total), eta: eta == null ? "…" : fmtDur(eta) }) : "");
+    };
+    await conversion.execute();
+    const blob = new Blob([output.target.buffer], { type: "video/mp4" });
+    const a = $("dlVideo");
+    if (a.href) URL.revokeObjectURL(a.href);
+    a.href = URL.createObjectURL(blob); a.download = `${stem()}_subtitled.mp4`; a.hidden = false;
+    burnStatus(t("burnDone"), 1, `${(blob.size / 1e6).toFixed(1)} MB · ${fmtDur((performance.now() - t0) / 1000)}`);
+    window.__vsBurn = { size: blob.size, seconds: (performance.now() - t0) / 1000 };
+  } catch (err) {
+    const cancelled = /cancel/i.test(String(err?.name) + String(err?.message));
+    burnStatus(cancelled ? t("stopped") : t("burnFail", { m: err?.message || err }), null);
+    window.__vsBurn = { error: String(err?.message || err) };
+  } finally {
+    conversion = null; $("burn").disabled = !isVideo; $("burnStop").hidden = true;
+  }
+};
+
+applyText();
+detect();
+</script>
+</body>
+</html>

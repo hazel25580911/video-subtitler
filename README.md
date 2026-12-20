@@ -7,16 +7,48 @@ Chinese comes out in Traditional characters.
 
 在**自己的電腦上**把影片轉成 **SRT 字幕檔和逐字稿**，還可以選擇產生「字幕燒錄在畫面上」或「可切換字幕軌」的影片。影片不會上傳到任何地方，中文自動輸出繁體。
 
-Two ways to use it:
+Three ways to use it:
 
 | | For | How |
 |---|---|---|
-| **Web app** 網頁工具 | Anyone. Drag videos into a page. | Double-click a start file |
+| **Online version** 網頁版（免安裝） | Anyone with Chrome or Edge on a computer. Nothing to install. | Open **<https://hazel25580911.github.io/video-subtitler/>** |
+| **Desktop app** 本機網頁工具 | Long videos, best speed and accuracy, key-term prompt. | Install Python, double-click a start file |
 | **Claude skill** Claude 技能 | [Claude Code](https://claude.com/claude-code) users. Also analyzes lectures into study notes. | Ask Claude |
 
 ---
 
-## 1. Web app 網頁工具
+## 1. Online version 網頁版（免安裝）
+
+打開 **<https://hazel25580911.github.io/video-subtitler/>** 就能用，不用安裝任何東西。
+語音辨識在**你自己電腦的瀏覽器裡**執行，影片不會上傳到任何地方。
+
+1. **辨識**：把影片拖進頁面，選語言和模型，按「開始產生字幕」。
+2. **調整字幕**：左邊看影片、右邊直接改聽錯的字，點時間可以跳到那一句。
+   - **尋找與取代**：列出所有包含某個字的句子，只取代你勾選的（有時對、有時錯的字也能放心改）。
+   - **常錯字對照表**：把「每次都聽錯」的字記下來（例如「公集 → 攻擊」），以後辨識完自動修正，記在瀏覽器裡。
+   - 可以調整字幕大小和位置，影片上即時看到效果。
+3. **下載**：燒錄好字幕的影片（字印在畫面上，任何播放器都看得到）、SRT 字幕檔、逐字稿。
+
+需要知道的事：
+
+- 請用電腦上的**新版 Chrome 或 Edge**。頁面上方顯示綠色「可以用顯示卡加速」時最快；不能加速的電腦只能用輕量模型，速度慢、準確度較低。
+- 第一次使用會下載語音模型（高準確度約 560 MB），之後同一個瀏覽器會記住，不用再下載。
+- 網頁版沒有「專有名詞提示」，標點也比較少；很長的影片（一小時以上）可能因為記憶體不夠而失敗。這些情況請用下面的本機網頁工具。
+
+### Online version (English)
+
+Open the link in a recent Chrome or Edge on a computer. Recognition (Whisper via
+[transformers.js](https://github.com/huggingface/transformers.js), on the graphics card
+through WebGPU when available) and burning (WebCodecs via [Mediabunny](https://mediabunny.dev))
+run in your browser; nothing is uploaded. Drop a video, fix misheard words next to the video
+(find and replace with per-line tick boxes, a saved list of common mishearings), then download
+the burned-in video, the SRT and the transcript. The first run downloads the speech model
+(~560 MB with WebGPU), cached by the browser afterwards. For very long videos, a key-term prompt
+or the best speed, use the desktop app below. The page lives in [`web/`](web/).
+
+---
+
+## 2. Desktop app 本機網頁工具
 
 ### 安裝與啟動（Windows）
 
@@ -73,7 +105,7 @@ adding a switchable track takes seconds.
 
 ---
 
-## 2. Claude skill Claude 技能
+## 3. Claude skill Claude 技能
 
 For [Claude Code](https://claude.com/claude-code) (CLI or desktop app). Besides subtitles,
 Claude can read lecture transcripts and write study notes: what the teacher stressed, exam
@@ -141,4 +173,6 @@ not share other people's material without permission.
 
 MIT. Whisper models are released by OpenAI under the MIT license; the CTranslate2
 conversions are hosted on Hugging Face by their respective authors. The bundled ffmpeg
-(via imageio-ffmpeg) is licensed under the GPL.
+(via imageio-ffmpeg) is licensed under the GPL. The online version loads, from public
+CDNs and unmodified, transformers.js (Apache-2.0), Mediabunny (MPL-2.0) and opencc-js
+(MIT/Apache-2.0), and the ONNX conversions of Whisper published by onnx-community on Hugging Face.
